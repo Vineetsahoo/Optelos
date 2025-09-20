@@ -1,0 +1,1235 @@
+# AI Cloud Cost Optimizer - Backend API
+
+from fastapi import FastAPI, HTTPException, Depends, WebSocket, WebSocketDisconnect, BackgroundTasks
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
+from pydantic import BaseModel, Field
+from typing import List, Optional, Dict, Any, Union
+from datetime import datetime, timedelta
+from contextlib import asynccontextmanager
+import asyncio
+import json
+import logging
+from pathlib import Path
+import os
+import uuid
+import random
+import hashlib
+import secrets
+
+# Set up logging
+logging.basicConfig(level=logging.INFO)
+logger = logging.getLogger(__name__)
+
+# Lifespan event handler
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    # Startup
+    asyncio.create_task(generate_periodic_alerts())
+    logger.info("AI Cloud Cost Optimizer API started successfully")
+    yield
+    # Shutdown
+    logger.info("AI Cloud Cost Optimizer API shutting down")
+
+app = FastAPI(
+    title="AI Cloud Cost Optimizer API",
+    description="Backend API for AI-powered cloud cost optimization platform",
+    version="1.0.0",
+    lifespan=lifespan
+)
+
+# CORS middleware
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["http://localhost:3000", "http://localhost:5173"],  # React dev servers
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+# Security
+security = HTTPBearer()
+
+# Pydantic models
+class CloudCredentials(BaseModel):
+    provider: str = Field(..., description="Cloud provider name")
+    access_key: Optional[str] = None
+    secret_key: Optional[str] = None
+    subscription_id: Optional[str] = None
+    tenant_id: Optional[str] = None
+    client_id: Optional[str] = None
+    client_secret: Optional[str] = None
+    project_id: Optional[str] = None
+    region: str = Field(..., description="Default region")
+    is_active: bool = True
+    
+    class Config:
+        json_schema_extra = {
+            "example": {
+                "provider": "aws",
+                "access_key": "AKIA...",
+                "secret_key": "...",
+                "region": "us-east-1",
+                "is_active": True
+            }
+        }
+
+class CloudResource(BaseModel):
+    id: str
+    name: str
+    type: str
+    provider: str
+    region: str
+    size: str
+    cost: float
+    utilization: float
+    status: str
+    tags: List[str] = []
+    created_at: datetime
+    last_modified: datetime
+    metadata: Dict[str, Any] = {}
+    
+    class Config:
+        json_encoders = {
+            datetime: lambda v: v.isoformat()
+        }
+
+class AIRecommendation(BaseModel):
+    id: str
+    title: str
+    description: str
+    impact: float  # Monthly savings in USD
+    confidence: float  # Percentage 0-100
+    priority: str  # low, medium, high, critical
+    category: str  # compute, storage, database, network, automation
+    resource_ids: List[str]
+    reasoning: str
+    risks: List[str]
+    estimated_time_hours: float
+    playbook_template: str
+    created_at: datetime
+    status: str = "pending"
+    
+    class Config:
+        json_encoders = {
+            datetime: lambda v: v.isoformat()
+        }
+
+class PlaybookExecution(BaseModel):
+    id: str
+    playbook_id: str
+    status: str
+    started_at: Optional[datetime] = None
+    completed_at: Optional[datetime] = None
+    duration: Optional[int] = None
+    resources_affected: List[str]
+    actual_savings: Optional[float] = None
+    triggered_by: str
+    approved_by: Optional[str] = None
+    error: Optional[str] = None
+    
+    class Config:
+        json_encoders = {
+            datetime: lambda v: v.isoformat()
+        }
+
+class Alert(BaseModel):
+    id: str
+    type: str
+    severity: str
+    title: str
+    message: str
+    resource_id: Optional[str] = None
+    created_at: datetime
+    acknowledged_at: Optional[datetime] = None
+    resolved_at: Optional[datetime] = None
+    metadata: Dict[str, Any] = {}
+    
+    class Config:
+        json_encoders = {
+            datetime: lambda v: v.isoformat()
+        }
+
+# Authentication models
+class User(BaseModel):
+    id: str
+    email: str
+    name: str
+    role: str = "viewer"  # admin, manager, analyst, viewer
+    permissions: List[str] = []
+    created_at: datetime
+    last_login_at: Optional[datetime] = None
+    is_active: bool = True
+    
+    class Config:
+        json_encoders = {
+            datetime: lambda v: v.isoformat()
+        }
+
+class UserCreate(BaseModel):
+    email: str
+    name: str
+    password: str
+    role: str = "viewer"
+
+class UserLogin(BaseModel):
+    email: str
+    password: str
+
+class Token(BaseModel):
+    access_token: str
+    token_type: str = "bearer"
+    user: User
+
+class CostMetric(BaseModel):
+    timestamp: datetime
+    provider: str
+    service: str
+    cost: float
+    utilization: float
+    resource_count: int
+    
+    class Config:
+        json_encoders = {
+            datetime: lambda v: v.isoformat()
+        }
+
+class AnsiblePlaybook(BaseModel):
+    id: str
+    name: str
+    description: str
+    content: str
+    created_at: datetime
+    updated_at: datetime
+    created_by: str
+    
+    class Config:
+        json_encoders = {
+            datetime: lambda v: v.isoformat()
+        }
+
+# In-memory storage (replace with database in production)
+class DataStore:
+    def __init__(self):
+        self.resources: List[CloudResource] = []
+        self.recommendations: List[AIRecommendation] = []
+        self.executions: List[PlaybookExecution] = []
+        self.alerts: List[Alert] = []
+        self.credentials: Dict[str, CloudCredentials] = {}
+        self.users: Dict[str, User] = {}
+        self.user_passwords: Dict[str, str] = {}  # email -> hashed_password
+        self.playbooks: List[AnsiblePlaybook] = []
+        self._init_mock_data()
+    
+    def _init_mock_data(self):
+        # Initialize with mock data
+        self.resources = [
+            CloudResource(
+                id="i-0x8f9a2b1c3d4e5f6g",
+                name="web-server-prod-01",
+                type="ec2_instance",
+                provider="aws",
+                region="us-east-1",
+                size="t3.large",
+                cost=67.32,
+                utilization=23.5,
+                status="running",
+                tags=["production", "web-server"],
+                created_at=datetime.now() - timedelta(days=30),
+                last_modified=datetime.now(),
+                metadata={"instance_type": "t3.large", "availability_zone": "us-east-1a"}
+            ),
+            CloudResource(
+                id="vol-0abc123def456ghi",
+                name="backup-storage-prod",
+                type="ebs_volume",
+                provider="aws",
+                region="us-east-1",
+                size="500GB",
+                cost=50.00,
+                utilization=12.0,
+                status="available",
+                tags=["backup", "storage"],
+                created_at=datetime.now() - timedelta(days=90),
+                last_modified=datetime.now(),
+                metadata={"volume_type": "gp3", "iops": 3000}
+            ),
+            CloudResource(
+                id="vm-azure-prod-001",
+                name="database-server-prod",
+                type="azure_vm",
+                provider="azure",
+                region="eastus",
+                size="Standard_D4s_v3",
+                cost=142.80,
+                utilization=78.0,
+                status="running",
+                tags=["production", "database"],
+                created_at=datetime.now() - timedelta(days=45),
+                last_modified=datetime.now(),
+                metadata={"resource_group": "prod-rg", "vm_size": "Standard_D4s_v3"}
+            ),
+            CloudResource(
+                id="gcp-instance-analytics-01",
+                name="analytics-worker-prod",
+                type="gcp_compute",
+                provider="gcp",
+                region="us-central1",
+                size="n2-standard-4",
+                cost=125.44,
+                utilization=91.0,
+                status="running",
+                tags=["analytics", "worker"],
+                created_at=datetime.now() - timedelta(days=15),
+                last_modified=datetime.now(),
+                metadata={"machine_type": "n2-standard-4", "zone": "us-central1-a"}
+            )
+        ]
+        
+        # Initialize mock recommendations
+        self._generate_initial_recommendations()
+        
+        # Initialize mock alerts
+        self._generate_initial_alerts()
+        
+        # Initialize mock users
+        self._generate_initial_users()
+        
+        # Initialize mock playbooks
+        self._generate_initial_playbooks()
+    
+    def _generate_initial_recommendations(self):
+        """Generate initial mock recommendations"""
+        self.recommendations = [
+            AIRecommendation(
+                id=f"rec-{uuid.uuid4().hex[:8]}",
+                title="Scale Down Underutilized EC2 Instance",
+                description="EC2 instance web-server-prod-01 showing low utilization patterns",
+                impact=125.50,
+                confidence=94.0,
+                priority="high",
+                category="compute",
+                resource_ids=["i-0x8f9a2b1c3d4e5f6g"],
+                reasoning="Historical analysis shows consistent low utilization (23.5%) over the past 30 days",
+                risks=["Potential performance impact during traffic spikes"],
+                estimated_time_hours=2.0,
+                playbook_template="downsize-instance.yml",
+                created_at=datetime.now() - timedelta(hours=2),
+                status="pending"
+            ),
+            AIRecommendation(
+                id=f"rec-{uuid.uuid4().hex[:8]}",
+                title="Remove Unused EBS Volume",
+                description="EBS volume backup-storage-prod appears to be unused",
+                impact=50.00,
+                confidence=98.0,
+                priority="medium",
+                category="storage",
+                resource_ids=["vol-0abc123def456ghi"],
+                reasoning="Volume has been unattached for 90+ days with no recent access",
+                risks=["Data loss if volume contains important backups"],
+                estimated_time_hours=0.5,
+                playbook_template="cleanup-unused-volumes.yml",
+                created_at=datetime.now() - timedelta(hours=1),
+                status="pending"
+            ),
+            AIRecommendation(
+                id=f"rec-{uuid.uuid4().hex[:8]}",
+                title="Optimize Azure VM Size",
+                description="Azure VM could benefit from reserved instance pricing",
+                impact=85.50,
+                confidence=87.0,
+                priority="medium",
+                category="compute",
+                resource_ids=["vm-azure-prod-001"],
+                reasoning="High utilization patterns indicate good candidate for reserved instances",
+                risks=["Commitment required for 1-3 years"],
+                estimated_time_hours=1.0,
+                playbook_template="azure-reserved-instances.yml",
+                created_at=datetime.now() - timedelta(minutes=30),
+                status="pending"
+            )
+        ]
+    
+    def _generate_initial_alerts(self):
+        """Generate initial mock alerts"""
+        self.alerts = [
+            Alert(
+                id=f"alert-{uuid.uuid4().hex[:8]}",
+                type="cost_spike",
+                severity="medium",
+                title="Cost Increase Detected",
+                message="AWS costs have increased by 15% over the past week",
+                resource_id=None,
+                created_at=datetime.now() - timedelta(hours=3),
+                metadata={"cost_increase": 15.2, "period": "7_days"}
+            ),
+            Alert(
+                id=f"alert-{uuid.uuid4().hex[:8]}",
+                type="underutilization",
+                severity="low",
+                title="Underutilized Resource",
+                message="EC2 instance web-server-prod-01 running at 23% utilization",
+                resource_id="i-0x8f9a2b1c3d4e5f6g",
+                created_at=datetime.now() - timedelta(hours=1),
+                metadata={"utilization": 23.5, "threshold": 30}
+            )
+        ]
+    
+    def _generate_initial_users(self):
+        """Generate initial mock users"""
+        # Create default admin user
+        admin_user = User(
+            id="admin-001",
+            email="admin@company.com",
+            name="System Administrator",
+            role="admin",
+            permissions=[
+                "view_dashboard", "view_inventory", "view_recommendations",
+                "approve_optimizations", "execute_playbooks", "manage_settings",
+                "manage_users", "view_audit_logs"
+            ],
+            created_at=datetime.now() - timedelta(days=30),
+            last_login_at=datetime.now() - timedelta(hours=1),
+            is_active=True
+        )
+        
+        # Create analyst user
+        analyst_user = User(
+            id="analyst-001",
+            email="analyst@company.com",
+            name="Cost Analyst",
+            role="analyst",
+            permissions=[
+                "view_dashboard", "view_inventory", "view_recommendations",
+                "approve_optimizations", "view_audit_logs"
+            ],
+            created_at=datetime.now() - timedelta(days=20),
+            last_login_at=datetime.now() - timedelta(hours=3),
+            is_active=True
+        )
+        
+        self.users[admin_user.email] = admin_user
+        self.users[analyst_user.email] = analyst_user
+        
+        # Store hashed passwords (password123 for all users)
+        self.user_passwords[admin_user.email] = self._hash_password("password123")
+        self.user_passwords[analyst_user.email] = self._hash_password("password123")
+    
+    def _generate_initial_playbooks(self):
+        """Generate initial mock playbooks"""
+        self.playbooks = [
+            AnsiblePlaybook(
+                id="pb-downsize-ec2",
+                name="Downsize EC2 Instance",
+                description="Safely downsize EC2 instances with backup and verification",
+                content=self._get_downsize_playbook_content(),
+                created_at=datetime.now() - timedelta(days=10),
+                updated_at=datetime.now() - timedelta(days=5),
+                created_by="admin@company.com"
+            ),
+            AnsiblePlaybook(
+                id="pb-cleanup-volumes",
+                name="Cleanup Unused EBS Volumes",
+                description="Remove unused EBS volumes after creating snapshots",
+                content=self._get_cleanup_playbook_content(),
+                created_at=datetime.now() - timedelta(days=8),
+                updated_at=datetime.now() - timedelta(days=2),
+                created_by="admin@company.com"
+            )
+        ]
+    
+    def _hash_password(self, password: str) -> str:
+        """Hash password using SHA-256 (use bcrypt in production)"""
+        return hashlib.sha256(password.encode()).hexdigest()
+    
+    def _get_downsize_playbook_content(self) -> str:
+        return """---
+- name: Downsize EC2 Instance Safely
+  hosts: localhost
+  gather_facts: no
+  vars:
+    instance_id: "{{ target_instance }}"
+    new_instance_type: "{{ target_size }}"
+    
+  tasks:
+    - name: Create AMI backup
+      amazon.aws.ec2_ami:
+        instance_id: "{{ instance_id }}"
+        name: "backup-{{ instance_id }}-{{ ansible_date_time.epoch }}"
+        description: "Pre-downsize backup"
+        wait: yes
+        
+    - name: Stop instance
+      amazon.aws.ec2_instance:
+        instance_ids: "{{ instance_id }}"
+        state: stopped
+        wait: yes
+        
+    - name: Modify instance type
+      amazon.aws.ec2_instance:
+        instance_ids: "{{ instance_id }}"
+        instance_type: "{{ new_instance_type }}"
+        state: running
+        wait: yes"""
+    
+    def _get_cleanup_playbook_content(self) -> str:
+        return """---
+- name: Cleanup Unused EBS Volumes
+  hosts: localhost
+  gather_facts: no
+  vars:
+    volume_id: "{{ target_volume }}"
+    
+  tasks:
+    - name: Create snapshot before deletion
+      amazon.aws.ec2_snapshot:
+        volume_id: "{{ volume_id }}"
+        description: "Final backup before deletion"
+        wait: yes
+        
+    - name: Delete unused volume
+      amazon.aws.ec2_vol:
+        id: "{{ volume_id }}"
+        state: absent"""
+
+data_store = DataStore()
+
+# WebSocket connection manager
+class ConnectionManager:
+    def __init__(self):
+        self.active_connections: List[WebSocket] = []
+
+    async def connect(self, websocket: WebSocket):
+        await websocket.accept()
+        self.active_connections.append(websocket)
+        logger.info(f"WebSocket connected. Total connections: {len(self.active_connections)}")
+
+    def disconnect(self, websocket: WebSocket):
+        if websocket in self.active_connections:
+            self.active_connections.remove(websocket)
+        logger.info(f"WebSocket disconnected. Total connections: {len(self.active_connections)}")
+
+    async def broadcast(self, data: dict):
+        if self.active_connections:
+            message = json.dumps(data, default=str)
+            for connection in self.active_connections.copy():
+                try:
+                    await connection.send_text(message)
+                except Exception as e:
+                    logger.error(f"Error sending message to WebSocket: {e}")
+                    self.disconnect(connection)
+
+manager = ConnectionManager()
+
+# Authentication utilities
+def create_access_token(user: User) -> str:
+    """Create a simple access token (use JWT in production)"""
+    token_data = {
+        "user_id": user.id,
+        "email": user.email,
+        "role": user.role,
+        "exp": datetime.now() + timedelta(hours=24)
+    }
+    # Simple base64 encoding (use proper JWT in production)
+    return secrets.token_urlsafe(32) + ":" + json.dumps(token_data, default=str)
+
+def verify_token(token: str) -> Optional[User]:
+    """Verify access token and return user"""
+    try:
+        parts = token.split(":")
+        if len(parts) != 2:
+            return None
+        
+        token_data = json.loads(parts[1])
+        exp_time = datetime.fromisoformat(token_data["exp"])
+        
+        if datetime.now() > exp_time:
+            return None
+        
+        # Find user by email
+        user = data_store.users.get(token_data["email"])
+        return user
+    except:
+        return None
+
+# Authentication dependency
+async def get_current_user(credentials: Optional[HTTPAuthorizationCredentials] = Depends(security)):
+    """Get current authenticated user"""
+    if not credentials:
+        # For demo purposes, return admin user if no auth
+        return data_store.users.get("admin@company.com")
+    
+    user = verify_token(credentials.credentials)
+    if not user:
+        raise HTTPException(status_code=401, detail="Invalid authentication credentials")
+    
+    return user
+
+# Optional authentication (allows unauthenticated access)
+async def get_current_user_optional(credentials: Optional[HTTPAuthorizationCredentials] = Depends(HTTPBearer(auto_error=False))):
+    """Get current user but allow unauthenticated access"""
+    if not credentials:
+        return None
+    
+    return verify_token(credentials.credentials)
+
+# API Routes
+
+@app.get("/")
+async def root():
+    return {"message": "AI Cloud Cost Optimizer API", "version": "1.0.0"}
+
+@app.get("/health")
+async def health_check():
+    return {"status": "healthy", "timestamp": datetime.now()}
+
+# Authentication endpoints
+@app.post("/api/auth/login", response_model=Token)
+async def login(user_login: UserLogin):
+    """Authenticate user and return token"""
+    user = data_store.users.get(user_login.email)
+    if not user:
+        raise HTTPException(status_code=401, detail="Invalid email or password")
+    
+    stored_password = data_store.user_passwords.get(user_login.email)
+    if not stored_password or stored_password != data_store._hash_password(user_login.password):
+        raise HTTPException(status_code=401, detail="Invalid email or password")
+    
+    if not user.is_active:
+        raise HTTPException(status_code=401, detail="User account is disabled")
+    
+    # Update last login
+    user.last_login_at = datetime.now()
+    
+    # Create token
+    access_token = create_access_token(user)
+    
+    return Token(access_token=access_token, user=user)
+
+@app.post("/api/auth/register", response_model=User)
+async def register(user_create: UserCreate):
+    """Register new user"""
+    if user_create.email in data_store.users:
+        raise HTTPException(status_code=400, detail="Email already registered")
+    
+    # Create new user
+    new_user = User(
+        id=f"user-{uuid.uuid4().hex[:8]}",
+        email=user_create.email,
+        name=user_create.name,
+        role=user_create.role,
+        permissions=get_role_permissions(user_create.role),
+        created_at=datetime.now(),
+        is_active=True
+    )
+    
+    # Store user and password
+    data_store.users[new_user.email] = new_user
+    data_store.user_passwords[new_user.email] = data_store._hash_password(user_create.password)
+    
+    return new_user
+
+@app.get("/api/auth/me", response_model=User)
+async def get_current_user_profile(current_user: User = Depends(get_current_user)):
+    """Get current user profile"""
+    return current_user
+
+@app.post("/api/auth/logout")
+async def logout():
+    """Logout user (client should delete token)"""
+    return {"message": "Logged out successfully"}
+
+def get_role_permissions(role: str) -> List[str]:
+    """Get permissions for a role"""
+    permissions_map = {
+        "admin": [
+            "view_dashboard", "view_inventory", "view_recommendations",
+            "approve_optimizations", "execute_playbooks", "manage_settings",
+            "manage_users", "view_audit_logs"
+        ],
+        "manager": [
+            "view_dashboard", "view_inventory", "view_recommendations",
+            "approve_optimizations", "execute_playbooks", "manage_settings",
+            "view_audit_logs"
+        ],
+        "analyst": [
+            "view_dashboard", "view_inventory", "view_recommendations",
+            "approve_optimizations", "view_audit_logs"
+        ],
+        "viewer": [
+            "view_dashboard", "view_inventory", "view_recommendations"
+        ]
+    }
+    return permissions_map.get(role, [])
+
+# Cloud Resources
+@app.get("/api/resources", response_model=List[CloudResource])
+async def get_resources(
+    provider: Optional[str] = None,
+    status: Optional[str] = None,
+    current_user: User = Depends(get_current_user)
+):
+    """Get cloud resources with optional filtering"""
+    resources = data_store.resources
+    
+    if provider and provider != "all":
+        resources = [r for r in resources if r.provider == provider]
+    
+    if status:
+        resources = [r for r in resources if r.status == status]
+    
+    return resources
+
+@app.post("/api/resources/sync")
+async def sync_resources(
+    provider: Optional[str] = None,
+    current_user: User = Depends(get_current_user)
+):
+    """Synchronize resources from cloud providers"""
+    # Mock resource synchronization with longer simulation
+    await asyncio.sleep(2)  # Simulate API call delay
+    
+    # Add some new mock resources if syncing
+    if provider == "aws" or not provider:
+        new_resource = CloudResource(
+            id=f"i-{uuid.uuid4().hex[:16]}",
+            name=f"auto-discovered-{random.randint(1000, 9999)}",
+            type="ec2_instance",
+            provider="aws",
+            region="us-west-2",
+            size="t3.micro",
+            cost=round(random.uniform(15, 45), 2),
+            utilization=round(random.uniform(20, 80), 1),
+            status="running",
+            tags=["auto-discovered"],
+            created_at=datetime.now(),
+            last_modified=datetime.now(),
+            metadata={"instance_type": "t3.micro", "availability_zone": "us-west-2a"}
+        )
+        data_store.resources.append(new_resource)
+    
+    # Broadcast update to WebSocket clients
+    await manager.broadcast({
+        "type": "resource_sync_completed",
+        "provider": provider or "all",
+        "new_resources": 1 if provider else 0,
+        "timestamp": datetime.now().isoformat()
+    })
+    
+    return {"message": "Resource sync completed", "provider": provider, "resources_added": 1}
+
+# AI Recommendations
+@app.get("/api/recommendations", response_model=List[AIRecommendation])
+async def get_recommendations(
+    priority: Optional[str] = None,
+    category: Optional[str] = None,
+    current_user: User = Depends(get_current_user)
+):
+    """Get AI recommendations with optional filtering"""
+    recommendations = data_store.recommendations
+    
+    if priority:
+        recommendations = [r for r in recommendations if r.priority == priority]
+    
+    if category:
+        recommendations = [r for r in recommendations if r.category == category]
+    
+    return sorted(recommendations, key=lambda x: x.created_at, reverse=True)
+
+@app.post("/api/recommendations/generate")
+async def generate_recommendations(
+    current_user: User = Depends(get_current_user)
+):
+    # Mock AI recommendation generation
+    new_recommendation = AIRecommendation(
+        id=f"rec-{datetime.now().timestamp()}",
+        title="Scale Down Underutilized Instance",
+        description="EC2 instance showing low utilization patterns",
+        impact=125.50,
+        confidence=94.0,
+        priority="high",
+        category="compute",
+        resource_ids=["i-0x8f9a2b1c3d4e5f6g"],
+        reasoning="Historical analysis shows consistent low utilization",
+        risks=["Potential performance impact during traffic spikes"],
+        estimated_time_hours=2.0,
+        playbook_template="downsize-instance.yml",
+        created_at=datetime.now()
+    )
+    
+    data_store.recommendations.append(new_recommendation)
+    
+    # Broadcast new recommendation
+    await manager.broadcast({
+        "type": "new_recommendation",
+        "recommendation": new_recommendation.dict(),
+        "timestamp": datetime.now().isoformat()
+    })
+    
+    return {"message": "AI recommendations generated", "count": 1}
+
+@app.post("/api/recommendations/{recommendation_id}/apply")
+async def apply_recommendation(
+    recommendation_id: str,
+    current_user: User = Depends(get_current_user)
+):
+    recommendation = next((r for r in data_store.recommendations if r.id == recommendation_id), None)
+    if not recommendation:
+        raise HTTPException(status_code=404, detail="Recommendation not found")
+    
+    # Create execution record
+    execution = PlaybookExecution(
+        id=f"exec-{datetime.now().timestamp()}",
+        playbook_id=recommendation.playbook_template,
+        status="running",
+        started_at=datetime.now(),
+        resources_affected=recommendation.resource_ids,
+        triggered_by="user",
+        approved_by=current_user.email
+    )
+    
+    data_store.executions.append(execution)
+    
+    # Update recommendation status
+    recommendation.status = "applied"
+    
+    # Broadcast execution started
+    await manager.broadcast({
+        "type": "execution_started",
+        "execution": execution.dict(),
+        "timestamp": datetime.now().isoformat()
+    })
+    
+    return {"message": "Recommendation applied", "execution_id": execution.id}
+
+# Playbook Executions
+@app.get("/api/executions", response_model=List[PlaybookExecution])
+async def get_executions(
+    status: Optional[str] = None,
+    current_user: User = Depends(get_current_user)
+):
+    """Get playbook executions with optional status filtering"""
+    executions = data_store.executions
+    
+    if status:
+        executions = [e for e in executions if e.status == status]
+    
+    return sorted(executions, key=lambda x: x.started_at or datetime.min, reverse=True)
+
+@app.get("/api/executions/{execution_id}")
+async def get_execution(
+    execution_id: str,
+    current_user: User = Depends(get_current_user)
+):
+    """Get specific execution by ID"""
+    execution = next((e for e in data_store.executions if e.id == execution_id), None)
+    if not execution:
+        raise HTTPException(status_code=404, detail="Execution not found")
+    
+    return execution
+
+# Alerts
+@app.get("/api/alerts", response_model=List[Alert])
+async def get_alerts(
+    severity: Optional[str] = None,
+    resolved: Optional[bool] = None,
+    current_user: User = Depends(get_current_user)
+):
+    """Get alerts with optional filtering"""
+    alerts = data_store.alerts
+    
+    if severity:
+        alerts = [a for a in alerts if a.severity == severity]
+    
+    if resolved is not None:
+        if resolved:
+            alerts = [a for a in alerts if a.resolved_at is not None]
+        else:
+            alerts = [a for a in alerts if a.resolved_at is None]
+    
+    return sorted(alerts, key=lambda x: x.created_at, reverse=True)
+
+@app.post("/api/alerts/{alert_id}/acknowledge")
+async def acknowledge_alert(
+    alert_id: str,
+    current_user: User = Depends(get_current_user)
+):
+    """Acknowledge an alert"""
+    alert = next((a for a in data_store.alerts if a.id == alert_id), None)
+    if not alert:
+        raise HTTPException(status_code=404, detail="Alert not found")
+    
+    alert.acknowledged_at = datetime.now()
+    return {"message": "Alert acknowledged"}
+
+@app.post("/api/alerts/{alert_id}/resolve")
+async def resolve_alert(
+    alert_id: str,
+    current_user: User = Depends(get_current_user)
+):
+    """Resolve an alert"""
+    alert = next((a for a in data_store.alerts if a.id == alert_id), None)
+    if not alert:
+        raise HTTPException(status_code=404, detail="Alert not found")
+    
+    alert.resolved_at = datetime.now()
+    return {"message": "Alert resolved"}
+
+# Analytics
+@app.get("/api/analytics/cost-metrics")
+async def get_cost_metrics(
+    provider: Optional[str] = None,
+    days: int = 30,
+    current_user: User = Depends(get_current_user)
+):
+    """Get cost metrics with optional provider filtering"""
+    base_date = datetime.now() - timedelta(days=days)
+    metrics = []
+    
+    for i in range(days):
+        date = base_date + timedelta(days=i)
+        
+        if not provider or provider == "aws":
+            metrics.append({
+                "timestamp": date.isoformat(),
+                "provider": "aws",
+                "service": "EC2",
+                "cost": round(850 + (i * 5) + (25 * (0.5 - abs(0.5 - (i % 10) / 10))), 2),
+                "utilization": round(60 + (i % 20) + random.uniform(-5, 5), 1),
+                "resource_count": 45 + (i % 3)
+            })
+            
+        if not provider or provider == "azure":
+            metrics.append({
+                "timestamp": date.isoformat(),
+                "provider": "azure", 
+                "service": "Virtual Machines",
+                "cost": round(650 + (i * 3) + (20 * (0.5 - abs(0.5 - (i % 8) / 8))), 2),
+                "utilization": round(70 + (i % 15) + random.uniform(-3, 3), 1),
+                "resource_count": 28 + (i % 2)
+            })
+            
+        if not provider or provider == "gcp":
+            metrics.append({
+                "timestamp": date.isoformat(),
+                "provider": "gcp",
+                "service": "Compute Engine", 
+                "cost": round(350 + (i * 2) + (15 * (0.4 - abs(0.4 - (i % 12) / 12))), 2),
+                "utilization": round(75 + (i % 18) + random.uniform(-2, 2), 1),
+                "resource_count": 18 + (i % 2)
+            })
+    
+    return sorted(metrics, key=lambda x: x["timestamp"])
+
+@app.get("/api/analytics/cost-breakdown")
+async def get_cost_breakdown(
+    provider: Optional[str] = None,
+    current_user: User = Depends(get_current_user)
+):
+    """Get cost breakdown by service and resource type"""
+    breakdown = []
+    
+    if not provider or provider == "aws":
+        breakdown.extend([
+            {"provider": "aws", "service": "EC2", "cost": 2834.50, "percentage": 45.2},
+            {"provider": "aws", "service": "RDS", "cost": 1567.80, "percentage": 25.0},
+            {"provider": "aws", "service": "S3", "cost": 892.30, "percentage": 14.2},
+            {"provider": "aws", "service": "EBS", "cost": 675.40, "percentage": 10.8},
+            {"provider": "aws", "service": "Other", "cost": 300.00, "percentage": 4.8}
+        ])
+    
+    if not provider or provider == "azure":
+        breakdown.extend([
+            {"provider": "azure", "service": "Virtual Machines", "cost": 1950.00, "percentage": 52.1},
+            {"provider": "azure", "service": "SQL Database", "cost": 890.50, "percentage": 23.8},
+            {"provider": "azure", "service": "Storage", "cost": 560.20, "percentage": 15.0},
+            {"provider": "azure", "service": "App Service", "cost": 340.30, "percentage": 9.1}
+        ])
+    
+    if not provider or provider == "gcp":
+        breakdown.extend([
+            {"provider": "gcp", "service": "Compute Engine", "cost": 1250.75, "percentage": 48.5},
+            {"provider": "gcp", "service": "Cloud Storage", "cost": 678.25, "percentage": 26.3},
+            {"provider": "gcp", "service": "BigQuery", "cost": 425.50, "percentage": 16.5},
+            {"provider": "gcp", "service": "Cloud SQL", "cost": 220.50, "percentage": 8.7}
+        ])
+    
+    return breakdown
+
+@app.get("/api/analytics/optimization-impact")
+async def get_optimization_impact(current_user: User = Depends(get_current_user)):
+    """Get optimization impact metrics"""
+    return {
+        "total_savings": 15672.50,
+        "monthly_savings": 2834.20,
+        "optimizations_completed": 147,
+        "optimizations_pending": 23,
+        "success_rate": 94.8,
+        "top_categories": [
+            {"category": "compute", "savings": 8234.50, "count": 67},
+            {"category": "storage", "savings": 4521.30, "count": 45}, 
+            {"category": "database", "savings": 2916.70, "count": 23},
+            {"category": "network", "savings": 890.40, "count": 12}
+        ]
+    }
+
+@app.get("/api/analytics/savings-forecast")
+async def get_savings_forecast(
+    months: int = 12,
+    current_user: User = Depends(get_current_user)
+):
+    """Get savings forecast for specified months"""
+    forecast = []
+    base_savings = 8923
+    
+    for i in range(months):
+        month_savings = base_savings + (i * 150) + (500 * (0.3 + 0.7 * (i % 6) / 6))
+        forecast.append({
+            "month": i + 1,
+            "projected_savings": round(month_savings, 2),
+            "confidence": max(75, 95 - (i * 2))
+        })
+    
+    return forecast
+
+# Cloud Provider Management
+@app.post("/api/providers/{provider}/connect")
+async def connect_provider(
+    provider: str,
+    credentials: CloudCredentials,
+    current_user: User = Depends(get_current_user)
+):
+    """Connect to a cloud provider"""
+    if provider not in ["aws", "azure", "gcp", "digitalocean"]:
+        raise HTTPException(status_code=400, detail="Unsupported provider")
+    
+    # Mock provider connection validation
+    credentials.provider = provider
+    data_store.credentials[provider] = credentials
+    
+    await manager.broadcast({
+        "type": "provider_connected",
+        "provider": provider,
+        "timestamp": datetime.now().isoformat()
+    })
+    
+    return {"message": f"Connected to {provider}", "status": "connected"}
+
+@app.delete("/api/providers/{provider}/disconnect")
+async def disconnect_provider(
+    provider: str,
+    current_user: User = Depends(get_current_user)
+):
+    """Disconnect from a cloud provider"""
+    if provider in data_store.credentials:
+        del data_store.credentials[provider]
+    
+    await manager.broadcast({
+        "type": "provider_disconnected",
+        "provider": provider,
+        "timestamp": datetime.now().isoformat()
+    })
+    
+    return {"message": f"Disconnected from {provider}", "status": "disconnected"}
+
+@app.get("/api/providers")
+async def get_providers(current_user: User = Depends(get_current_user)):
+    return {
+        "connected_providers": list(data_store.credentials.keys()),
+        "available_providers": ["aws", "azure", "gcp", "digitalocean"]
+    }
+
+# Playbook Management
+@app.get("/api/playbooks", response_model=List[AnsiblePlaybook])
+async def get_playbooks(current_user: User = Depends(get_current_user)):
+    """Get all Ansible playbooks"""
+    return data_store.playbooks
+
+@app.get("/api/playbooks/{playbook_id}", response_model=AnsiblePlaybook)
+async def get_playbook(playbook_id: str, current_user: User = Depends(get_current_user)):
+    """Get specific playbook by ID"""
+    playbook = next((p for p in data_store.playbooks if p.id == playbook_id), None)
+    if not playbook:
+        raise HTTPException(status_code=404, detail="Playbook not found")
+    return playbook
+
+@app.post("/api/playbooks/generate")
+async def generate_playbook(
+    recommendation_id: str,
+    current_user: User = Depends(get_current_user)
+):
+    """Generate Ansible playbook for a recommendation"""
+    recommendation = next((r for r in data_store.recommendations if r.id == recommendation_id), None)
+    if not recommendation:
+        raise HTTPException(status_code=404, detail="Recommendation not found")
+    
+    # Mock playbook generation
+    playbook_content = f"""---
+- name: {recommendation.title}
+  hosts: localhost
+  gather_facts: no
+  vars:
+    resource_ids: {recommendation.resource_ids}
+    estimated_savings: {recommendation.impact}
+    
+  tasks:
+    - name: Execute optimization
+      debug:
+        msg: "Executing {recommendation.title}"
+    
+    - name: Log optimization
+      uri:
+        url: "http://localhost:8000/api/executions/log"
+        method: POST
+        body_format: json
+        body:
+          recommendation_id: "{recommendation.id}"
+          status: "completed"
+          savings: {recommendation.impact}
+"""
+    
+    new_playbook = AnsiblePlaybook(
+        id=f"pb-{uuid.uuid4().hex[:8]}",
+        name=f"Generated: {recommendation.title}",
+        description=f"Auto-generated playbook for {recommendation.title}",
+        content=playbook_content,
+        created_at=datetime.now(),
+        updated_at=datetime.now(),
+        created_by=current_user.email
+    )
+    
+    data_store.playbooks.append(new_playbook)
+    return {"message": "Playbook generated", "playbook_id": new_playbook.id, "content": playbook_content}
+
+# Dashboard Overview Endpoint
+@app.get("/api/dashboard/overview")
+async def get_dashboard_overview(current_user: User = Depends(get_current_user)):
+    """Get dashboard overview data"""
+    total_cost = sum(r.cost for r in data_store.resources)
+    total_resources = len(data_store.resources)
+    pending_recommendations = len([r for r in data_store.recommendations if r.status == "pending"])
+    running_executions = len([e for e in data_store.executions if e.status == "running"])
+    
+    # Calculate potential savings
+    potential_savings = sum(r.impact for r in data_store.recommendations if r.status == "pending")
+    
+    # Resource breakdown by provider
+    provider_breakdown = {}
+    for resource in data_store.resources:
+        if resource.provider not in provider_breakdown:
+            provider_breakdown[resource.provider] = {"count": 0, "cost": 0}
+        provider_breakdown[resource.provider]["count"] += 1
+        provider_breakdown[resource.provider]["cost"] += resource.cost
+    
+    return {
+        "total_monthly_cost": round(total_cost, 2),
+        "total_resources": total_resources,
+        "pending_recommendations": pending_recommendations,
+        "running_executions": running_executions,
+        "potential_monthly_savings": round(potential_savings, 2),
+        "optimization_score": round(random.uniform(75, 95), 1),
+        "provider_breakdown": provider_breakdown,
+        "recent_alerts": len([a for a in data_store.alerts if a.resolved_at is None])
+    }
+
+# User Management Endpoints
+@app.get("/api/users", response_model=List[User])
+async def get_users(current_user: User = Depends(get_current_user)):
+    """Get all users (admin only)"""
+    if current_user.role != "admin":
+        raise HTTPException(status_code=403, detail="Admin access required")
+    
+    return list(data_store.users.values())
+
+@app.put("/api/users/{user_id}", response_model=User)
+async def update_user(
+    user_id: str,
+    updates: dict,
+    current_user: User = Depends(get_current_user)
+):
+    """Update user (admin only or own profile)"""
+    if current_user.role != "admin" and current_user.id != user_id:
+        raise HTTPException(status_code=403, detail="Insufficient permissions")
+    
+    # Find user by ID
+    target_user = None
+    for user in data_store.users.values():
+        if user.id == user_id:
+            target_user = user
+            break
+    
+    if not target_user:
+        raise HTTPException(status_code=404, detail="User not found")
+    
+    # Update allowed fields
+    if "name" in updates:
+        target_user.name = updates["name"]
+    if "role" in updates and current_user.role == "admin":
+        target_user.role = updates["role"]
+        target_user.permissions = get_role_permissions(updates["role"])
+    if "is_active" in updates and current_user.role == "admin":
+        target_user.is_active = updates["is_active"]
+    
+    return target_user
+
+# WebSocket endpoint
+@app.websocket("/ws")
+async def websocket_endpoint(websocket: WebSocket):
+    await manager.connect(websocket)
+    try:
+        # Send initial connection confirmation
+        await websocket.send_text(json.dumps({
+            "type": "connection_established",
+            "timestamp": datetime.now().isoformat()
+        }))
+        
+        while True:
+            # Keep connection alive and handle incoming messages
+            data = await websocket.receive_text()
+            message = json.loads(data)
+            
+            if message.get("type") == "heartbeat":
+                await websocket.send_text(json.dumps({
+                    "type": "heartbeat_ack",
+                    "timestamp": datetime.now().isoformat()
+                }))
+                
+    except WebSocketDisconnect:
+        manager.disconnect(websocket)
+
+# Background tasks
+async def generate_periodic_alerts():
+    """Background task to generate periodic cost alerts"""
+    while True:
+        await asyncio.sleep(300)  # Check every 5 minutes
+        
+        # Mock alert generation
+        if len(data_store.resources) > 0:
+            high_cost_resources = [r for r in data_store.resources if r.cost > 100 and r.utilization < 30]
+            
+            for resource in high_cost_resources[:1]:  # Limit to 1 alert per cycle
+                alert = Alert(
+                    id=f"alert-{datetime.now().timestamp()}",
+                    type="underutilization",
+                    severity="medium",
+                    title="Underutilized Resource Detected",
+                    message=f"Resource {resource.name} showing {resource.utilization}% utilization",
+                    resource_id=resource.id,
+                    created_at=datetime.now(),
+                    metadata={"provider": resource.provider, "cost": resource.cost}
+                )
+                
+                data_store.alerts.append(alert)
+                
+                await manager.broadcast({
+                    "type": "alert_created",
+                    "alert": alert.dict(),
+                    "timestamp": datetime.now().isoformat()
+                })
+                
+                break
+
+if __name__ == "__main__":
+    import uvicorn
+    uvicorn.run("main:app", host="0.0.0.0", port=8000, reload=True)

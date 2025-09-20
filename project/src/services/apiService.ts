@@ -1,0 +1,196 @@
+import axios, { AxiosInstance, AxiosRequestConfig } from 'axios';
+
+export class ApiService {
+  private api: AxiosInstance;
+
+  constructor(baseUrl: string = 'http://localhost:8000/api') {
+    this.api = axios.create({
+      baseURL: baseUrl,
+      timeout: 30000,
+      headers: {
+        'Content-Type': 'application/json',
+      },
+    });
+
+    this.setupInterceptors();
+  }
+
+  private setupInterceptors() {
+    // Request interceptor to add auth token
+    this.api.interceptors.request.use(
+      (config) => {
+        const token = localStorage.getItem('auth_token');
+        if (token) {
+          config.headers.Authorization = `Bearer ${token}`;
+        }
+        return config;
+      },
+      (error) => Promise.reject(error)
+    );
+
+    // Response interceptor for error handling
+    this.api.interceptors.response.use(
+      (response) => response,
+      (error) => {
+        console.error('API Error:', error.response?.data || error.message);
+        
+        if (error.response?.status === 401) {
+          // Token expired or invalid
+          localStorage.removeItem('auth_token');
+          localStorage.removeItem('current_user');
+          window.location.href = '/login';
+        }
+        
+        return Promise.reject(error);
+      }
+    );
+  }
+
+  // Generic HTTP methods
+  async get<T>(url: string, config?: AxiosRequestConfig): Promise<T> {
+    const response = await this.api.get(url, config);
+    return response.data;
+  }
+
+  async post<T>(url: string, data?: any, config?: AxiosRequestConfig): Promise<T> {
+    const response = await this.api.post(url, data, config);
+    return response.data;
+  }
+
+  async put<T>(url: string, data?: any, config?: AxiosRequestConfig): Promise<T> {
+    const response = await this.api.put(url, data, config);
+    return response.data;
+  }
+
+  async delete<T>(url: string, config?: AxiosRequestConfig): Promise<T> {
+    const response = await this.api.delete(url, config);
+    return response.data;
+  }
+
+  // Specific API methods
+  async getResources(provider?: string, status?: string) {
+    const params = new URLSearchParams();
+    if (provider && provider !== 'all') params.append('provider', provider);
+    if (status) params.append('status', status);
+    
+    return this.get(`/resources?${params.toString()}`);
+  }
+
+  async syncResources(provider?: string) {
+    return this.post('/resources/sync', { provider });
+  }
+
+  async getRecommendations(priority?: string, category?: string) {
+    const params = new URLSearchParams();
+    if (priority) params.append('priority', priority);
+    if (category) params.append('category', category);
+    
+    return this.get(`/recommendations?${params.toString()}`);
+  }
+
+  async generateRecommendations() {
+    return this.post('/recommendations/generate');
+  }
+
+  async applyRecommendation(recommendationId: string) {
+    return this.post(`/recommendations/${recommendationId}/apply`);
+  }
+
+  async getExecutions(status?: string) {
+    const params = new URLSearchParams();
+    if (status) params.append('status', status);
+    
+    return this.get(`/executions?${params.toString()}`);
+  }
+
+  async getExecution(executionId: string) {
+    return this.get(`/executions/${executionId}`);
+  }
+
+  async getAlerts(severity?: string, resolved?: boolean) {
+    const params = new URLSearchParams();
+    if (severity) params.append('severity', severity);
+    if (resolved !== undefined) params.append('resolved', resolved.toString());
+    
+    return this.get(`/alerts?${params.toString()}`);
+  }
+
+  async acknowledgeAlert(alertId: string) {
+    return this.post(`/alerts/${alertId}/acknowledge`);
+  }
+
+  async resolveAlert(alertId: string) {
+    return this.post(`/alerts/${alertId}/resolve`);
+  }
+
+  async getCostMetrics(provider?: string, days: number = 30) {
+    const params = new URLSearchParams();
+    if (provider && provider !== 'all') params.append('provider', provider);
+    params.append('days', days.toString());
+    
+    return this.get(`/analytics/cost-metrics?${params.toString()}`);
+  }
+
+  async getCostBreakdown(provider?: string) {
+    const params = new URLSearchParams();
+    if (provider && provider !== 'all') params.append('provider', provider);
+    
+    return this.get(`/analytics/cost-breakdown?${params.toString()}`);
+  }
+
+  async getOptimizationImpact() {
+    return this.get('/analytics/optimization-impact');
+  }
+
+  async getSavingsForecast(months: number = 12) {
+    return this.get(`/analytics/savings-forecast?months=${months}`);
+  }
+
+  async getDashboardOverview() {
+    return this.get('/dashboard/overview');
+  }
+
+  async getPlaybooks() {
+    return this.get('/playbooks');
+  }
+
+  async getPlaybook(playbookId: string) {
+    return this.get(`/playbooks/${playbookId}`);
+  }
+
+  async generatePlaybook(recommendationId: string) {
+    return this.post('/playbooks/generate', { recommendation_id: recommendationId });
+  }
+
+  async getProviders() {
+    return this.get('/providers');
+  }
+
+  async connectProvider(provider: string, credentials: any) {
+    return this.post(`/providers/${provider}/connect`, credentials);
+  }
+
+  async disconnectProvider(provider: string) {
+    return this.delete(`/providers/${provider}/disconnect`);
+  }
+
+  // Authentication methods
+  async login(email: string, password: string) {
+    return this.post('/auth/login', { email, password });
+  }
+
+  async register(email: string, name: string, password: string, role: string = 'viewer') {
+    return this.post('/auth/register', { email, name, password, role });
+  }
+
+  async getCurrentUser() {
+    return this.get('/auth/me');
+  }
+
+  async logout() {
+    return this.post('/auth/logout');
+  }
+}
+
+// Create a singleton instance
+export const apiService = new ApiService();
