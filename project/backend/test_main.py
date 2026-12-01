@@ -36,6 +36,48 @@ def test_register_cannot_self_assign_admin():
     assert r.json()["role"] == "viewer"
 
 
+def viewer_headers():
+    creds = {"email": "viewer@x.com", "name": "V", "password": "pw123456"}
+    client.post("/api/auth/register", json=creds)
+    return login(creds["email"], creds["password"])
+
+
+def test_viewer_cannot_change_anything():
+    h = viewer_headers()
+    rec_id = client.get("/api/recommendations", headers=h).json()[0]["id"]
+    alert_id = client.get("/api/alerts", headers=h).json()[0]["id"]
+    for method, url, kw in [
+        ("post", f"/api/recommendations/{rec_id}/apply", {}),
+        ("post", "/api/recommendations/generate", {}),
+        ("post", "/api/resources/sync", {}),
+        ("post", f"/api/alerts/{alert_id}/acknowledge", {}),
+        ("post", f"/api/alerts/{alert_id}/resolve", {}),
+        ("post", "/api/playbooks/generate", {"params": {"recommendation_id": rec_id}}),
+        ("post", "/api/providers/aws/connect", {"json": {"provider": "aws", "region": "us-east-1"}}),
+        ("delete", "/api/providers/aws/disconnect", {}),
+    ]:
+        assert getattr(client, method)(url, headers=h, **kw).status_code == 403, url
+    assert client.get("/api/resources", headers=h).status_code == 200
+
+
+def test_analyst_can_approve_but_not_execute():
+    h = login("analyst@company.com")
+    alert_id = client.get("/api/alerts", headers=h).json()[0]["id"]
+    rec_id = client.get("/api/recommendations", headers=h).json()[0]["id"]
+    assert client.post(f"/api/alerts/{alert_id}/acknowledge", headers=h).status_code == 200
+    assert client.post(f"/api/recommendations/{rec_id}/apply", headers=h).status_code == 403
+
+
+def test_admin_can_execute():
+    h = login()
+    rec_id = client.get("/api/recommendations", headers=h).json()[0]["id"]
+    assert client.post(f"/api/recommendations/{rec_id}/apply", headers=h).status_code == 200
+
+
+def test_missing_token_is_rejected():
+    assert client.get("/api/resources").status_code in (401, 403)
+
+
 def test_websocket_bad_json_is_cleaned_up():
     from main import manager
 
