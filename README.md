@@ -1,4 +1,4 @@
-# AI Cloud Cost Optimizer
+# Optelos - AI Cloud Cost Optimizer
 
 A comprehensive AI-powered cloud cost optimization platform that provides intelligent recommendations, automated optimizations, and real-time monitoring across AWS, Azure, and Google Cloud Platfo5. Write Tests**: Add test coverage for new functionality
 
