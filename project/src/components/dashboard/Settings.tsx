@@ -1,75 +1,11 @@
 import React, { useState } from 'react';
-import { Settings as SettingsIcon, Cloud, Shield, Bell, Database, Key, Loader2 } from 'lucide-react';
-import { apiService } from '../../services/apiService';
+import { Settings as SettingsIcon, Cloud, Shield, Bell, Database, Key } from 'lucide-react';
+
+// shortcut: these actions have no backend endpoint (or credentials form) yet; enable them once main.py implements them
+const COMING_SOON = 'Coming soon: not connected to the backend yet';
 
 export const Settings: React.FC = () => {
   const [activeTab, setActiveTab] = useState('providers');
-  const [loadingStates, setLoadingStates] = useState<Record<string, boolean>>({});
-
-  const handleConnectProvider = async (providerName: string) => {
-    const key = `connect-${providerName}`;
-    setLoadingStates(prev => ({ ...prev, [key]: true }));
-    try {
-      await apiService.post(`/api/providers/${providerName}/connect`);
-      console.log(`${providerName} connected successfully`);
-    } catch (error) {
-      console.error(`Failed to connect ${providerName}:`, error);
-    } finally {
-      setLoadingStates(prev => ({ ...prev, [key]: false }));
-    }
-  };
-
-  const handleConfigureProvider = async (providerName: string) => {
-    const key = `configure-${providerName}`;
-    setLoadingStates(prev => ({ ...prev, [key]: true }));
-    try {
-      await apiService.put(`/api/providers/${providerName}/configure`);
-      console.log(`${providerName} configured successfully`);
-    } catch (error) {
-      console.error(`Failed to configure ${providerName}:`, error);
-    } finally {
-      setLoadingStates(prev => ({ ...prev, [key]: false }));
-    }
-  };
-
-  const handleEnable2FA = async () => {
-    setLoadingStates(prev => ({ ...prev, enable2fa: true }));
-    try {
-      await apiService.post('/api/auth/enable-2fa');
-      console.log('2FA enabled successfully');
-    } catch (error) {
-      console.error('Failed to enable 2FA:', error);
-    } finally {
-      setLoadingStates(prev => ({ ...prev, enable2fa: false }));
-    }
-  };
-
-  const handleRegenerateKey = async () => {
-    setLoadingStates(prev => ({ ...prev, regenerateKey: true }));
-    try {
-      await apiService.post('/api/auth/regenerate-key');
-      console.log('API key regenerated successfully');
-    } catch (error) {
-      console.error('Failed to regenerate API key:', error);
-    } finally {
-      setLoadingStates(prev => ({ ...prev, regenerateKey: false }));
-    }
-  };
-
-  const handleRevokeKey = async () => {
-    if (confirm('Are you sure you want to revoke this API key? This action cannot be undone.')) {
-      setLoadingStates(prev => ({ ...prev, revokeKey: true }));
-      try {
-        await apiService.delete('/api/auth/revoke-key');
-        console.log('API key revoked successfully');
-      } catch (error) {
-        console.error('Failed to revoke API key:', error);
-      } finally {
-        setLoadingStates(prev => ({ ...prev, revokeKey: false }));
-      }
-    }
-  };
-
   const tabs = [
     { id: 'providers', name: 'Cloud Providers', icon: Cloud },
     { id: 'security', name: 'Security', icon: Shield },
@@ -165,17 +101,14 @@ export const Settings: React.FC = () => {
                 <div className="text-right">
                   <p className="text-sm text-slate-500 dark:text-slate-400 mb-2">Last sync: {provider.lastSync}</p>
                   <button 
-                    onClick={() => provider.connected ? handleConfigureProvider(provider.name) : handleConnectProvider(provider.name)}
-                    disabled={loadingStates[`${provider.connected ? 'configure' : 'connect'}-${provider.name}`]}
+                    disabled
+                    title={COMING_SOON}
                     className={`flex items-center space-x-2 px-6 py-2 rounded-xl font-semibold transition-all duration-300 disabled:opacity-50 disabled:cursor-not-allowed ${
                       provider.connected
                         ? 'bg-gradient-to-r from-emerald-600 to-green-600 text-white hover:from-emerald-700 hover:to-green-700 shadow-lg'
                         : 'bg-gradient-to-r from-blue-600 to-purple-600 text-white hover:from-blue-700 hover:to-purple-700 shadow-lg'
                     }`}
                   >
-                    {loadingStates[`${provider.connected ? 'configure' : 'connect'}-${provider.name}`] && (
-                      <Loader2 className="w-4 h-4 animate-spin" />
-                    )}
                     <span>{provider.connected ? 'Configure' : 'Connect'}</span>
                   </button>
                 </div>
@@ -201,11 +134,10 @@ export const Settings: React.FC = () => {
                 <p className="text-slate-600 dark:text-slate-400 text-sm">Add an extra layer of security to your account</p>
               </div>
               <button 
-                onClick={handleEnable2FA}
-                disabled={loadingStates.enable2fa}
+                disabled
+                title={COMING_SOON}
                 className="flex items-center space-x-2 bg-gradient-to-r from-blue-600 to-purple-600 text-white px-6 py-2 rounded-xl font-medium shadow-lg disabled:opacity-50 disabled:cursor-not-allowed"
               >
-                {loadingStates.enable2fa && <Loader2 className="w-4 h-4 animate-spin" />}
                 <span>Enable</span>
               </button>
             </div>
@@ -298,19 +230,17 @@ export const Settings: React.FC = () => {
               </p>
               <div className="flex space-x-2">
                 <button 
-                  onClick={handleRegenerateKey}
-                  disabled={loadingStates.regenerateKey}
+                  disabled
+                  title={COMING_SOON}
                   className="flex items-center space-x-2 bg-gradient-to-r from-blue-600 to-purple-600 text-white px-4 py-2 rounded-lg font-medium disabled:opacity-50 disabled:cursor-not-allowed"
                 >
-                  {loadingStates.regenerateKey && <Loader2 className="w-4 h-4 animate-spin" />}
                   <span>Regenerate</span>
                 </button>
                 <button 
-                  onClick={handleRevokeKey}
-                  disabled={loadingStates.revokeKey}
+                  disabled
+                  title={COMING_SOON}
                   className="flex items-center space-x-2 bg-red-600 text-white px-4 py-2 rounded-lg font-medium disabled:opacity-50 disabled:cursor-not-allowed"
                 >
-                  {loadingStates.revokeKey && <Loader2 className="w-4 h-4 animate-spin" />}
                   <span>Revoke</span>
                 </button>
               </div>

@@ -1,4 +1,5 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
+import { apiService } from '../../services/apiService';
 import { 
   TrendingDown, 
   Server, 
@@ -8,69 +9,16 @@ import {
   Zap,
   AlertTriangle,
   CheckCircle,
-  Loader2,
   FileText
 } from 'lucide-react';
 import { MetricCard } from '../ui/MetricCard';
 import { CloudProviderCard } from '../ui/CloudProviderCard';
 import { RecommendationCard } from '../ui/RecommendationCard';
-import { apiService } from '../../services/apiService';
 
-interface OverviewProps {
-  onSectionChange?: (section: string) => void;
-}
+// shortcut: these quick actions have no backend endpoint yet; enable them once main.py implements them
+const COMING_SOON = 'Coming soon: not connected to the backend yet';
 
-export const Overview: React.FC<OverviewProps> = ({ onSectionChange }) => {
-  const [loadingStates, setLoadingStates] = useState<Record<string, boolean>>({});
-
-  const handleApplySafeOptimizations = async () => {
-    setLoadingStates(prev => ({ ...prev, applySafe: true }));
-    try {
-      const response = await apiService.post('/optimizations/apply-safe');
-      console.log('Safe optimizations applied successfully:', response);
-      // Optional: Add success notification or navigate to another section
-      if (onSectionChange) {
-        onSectionChange('optimizations');
-      }
-    } catch (error) {
-      console.error('Error applying safe optimizations:', error);
-    } finally {
-      setLoadingStates(prev => ({ ...prev, applySafe: false }));
-    }
-  };
-
-  const handleGeneratePlaybook = async () => {
-    setLoadingStates(prev => ({ ...prev, generatePlaybook: true }));
-    try {
-      const response = await apiService.post('/api/playbooks/generate');
-      console.log('Playbook generated successfully:', response);
-      // Optional: Navigate to playbooks section
-      if (onSectionChange) {
-        onSectionChange('playbooks');
-      }
-    } catch (error) {
-      console.error('Error generating playbook:', error);
-    } finally {
-      setLoadingStates(prev => ({ ...prev, generatePlaybook: false }));
-    }
-  };
-
-  const handleReviewHighRisk = async () => {
-    setLoadingStates(prev => ({ ...prev, reviewHighRisk: true }));
-    try {
-      const response = await apiService.get('/api/analytics/high-risk-resources');
-      console.log('High-risk analysis completed:', response);
-      // Optional: Navigate to analytics section
-      if (onSectionChange) {
-        onSectionChange('analytics');
-      }
-    } catch (error) {
-      console.error('Error reviewing high-risk resources:', error);
-    } finally {
-      setLoadingStates(prev => ({ ...prev, reviewHighRisk: false }));
-    }
-  };
-
+export const Overview: React.FC = () => {
   const metrics = [
     {
       title: 'Monthly Cost',
@@ -108,29 +56,24 @@ export const Overview: React.FC<OverviewProps> = ({ onSectionChange }) => {
     { name: 'GCP', cost: '$3,608', resources: 211, utilization: 69, color: 'bg-green-500' }
   ];
 
-  const topRecommendations = [
-    {
-      title: 'Scale Down Underutilized EC2 Instances',
-      impact: '$2,340/month',
-      confidence: 94,
-      type: 'high' as const,
-      icon: Server
-    },
-    {
-      title: 'Delete Unused Storage Volumes',
-      impact: '$1,847/month',
-      confidence: 98,
-      type: 'high' as const,
-      icon: HardDrive
-    },
-    {
-      title: 'Optimize Database Instance Sizing',
-      impact: '$1,234/month',
-      confidence: 87,
-      type: 'medium' as const,
-      icon: Database
-    }
-  ];
+  const [topRecommendations, setTopRecommendations] = useState<React.ComponentProps<typeof RecommendationCard>[]>([]);
+
+  useEffect(() => {
+    apiService.getRecommendations()
+      .then((recs) => setTopRecommendations(recs
+        .filter((r) => r.status === 'pending')
+        .sort((x, y) => y.impact - x.impact)
+        .slice(0, 3)
+        .map((r) => ({
+          id: r.id,
+          title: r.title,
+          impact: `$${r.impact.toLocaleString()}/month`,
+          confidence: r.confidence,
+          type: r.priority === 'low' || r.priority === 'medium' ? r.priority : 'high' as const,
+          icon: r.category === 'storage' ? HardDrive : r.category === 'database' ? Database : Server,
+        }))))
+      .catch((error) => console.error('Failed to load recommendations:', error));
+  }, []);
 
   return (
     <div className="space-y-8">
@@ -187,7 +130,7 @@ export const Overview: React.FC<OverviewProps> = ({ onSectionChange }) => {
         </div>
         <div className="space-y-4">
           {topRecommendations.map((rec, index) => (
-            <RecommendationCard key={index} {...rec} />
+            <RecommendationCard key={rec.id ?? index} {...rec} />
           ))}
         </div>
       </div>
@@ -202,44 +145,32 @@ export const Overview: React.FC<OverviewProps> = ({ onSectionChange }) => {
         </h2>
         <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
           <button 
-            onClick={handleApplySafeOptimizations}
-            disabled={loadingStates.applySafe}
+            disabled
+            title={COMING_SOON}
             className="group flex items-center space-x-3 p-6 bg-gradient-to-r from-emerald-600 to-green-600 rounded-2xl hover:from-emerald-700 hover:to-green-700 transition-all duration-300 shadow-lg hover:shadow-xl transform hover:scale-105 disabled:opacity-50 disabled:cursor-not-allowed disabled:transform-none"
           >
             <div className="w-10 h-10 bg-white/20 rounded-xl flex items-center justify-center group-hover:bg-white/30 transition-colors">
-              {loadingStates.applySafe ? (
-                <Loader2 className="w-5 h-5 text-white animate-spin" />
-              ) : (
-                <CheckCircle className="w-5 h-5 text-white" />
-              )}
+              <CheckCircle className="w-5 h-5 text-white" />
             </div>
             <span className="font-semibold text-white">Apply Safe Optimizations</span>
           </button>
           <button 
-            onClick={handleGeneratePlaybook}
-            disabled={loadingStates.generatePlaybook}
+            disabled
+            title={COMING_SOON}
             className="group flex items-center space-x-3 p-6 bg-gradient-to-r from-blue-600 to-indigo-600 rounded-2xl hover:from-blue-700 hover:to-indigo-700 transition-all duration-300 shadow-lg hover:shadow-xl transform hover:scale-105 disabled:opacity-50 disabled:cursor-not-allowed disabled:transform-none"
           >
             <div className="w-10 h-10 bg-white/20 rounded-xl flex items-center justify-center group-hover:bg-white/30 transition-colors">
-              {loadingStates.generatePlaybook ? (
-                <Loader2 className="w-5 h-5 text-white animate-spin" />
-              ) : (
-                <FileText className="w-5 h-5 text-white" />
-              )}
+              <FileText className="w-5 h-5 text-white" />
             </div>
             <span className="font-semibold text-white">Generate Ansible Playbook</span>
           </button>
           <button 
-            onClick={handleReviewHighRisk}
-            disabled={loadingStates.reviewHighRisk}
+            disabled
+            title={COMING_SOON}
             className="group flex items-center space-x-3 p-6 bg-gradient-to-r from-orange-600 to-red-600 rounded-2xl hover:from-orange-700 hover:to-red-700 transition-all duration-300 shadow-lg hover:shadow-xl transform hover:scale-105 disabled:opacity-50 disabled:cursor-not-allowed disabled:transform-none"
           >
             <div className="w-10 h-10 bg-white/20 rounded-xl flex items-center justify-center group-hover:bg-white/30 transition-colors">
-              {loadingStates.reviewHighRisk ? (
-                <Loader2 className="w-5 h-5 text-white animate-spin" />
-              ) : (
-                <AlertTriangle className="w-5 h-5 text-white" />
-              )}
+              <AlertTriangle className="w-5 h-5 text-white" />
             </div>
             <span className="font-semibold text-white">Review High-Risk Changes</span>
           </button>

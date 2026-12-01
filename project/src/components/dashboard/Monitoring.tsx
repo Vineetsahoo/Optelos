@@ -1,22 +1,10 @@
-import React, { useState } from 'react';
-import { Monitor, TrendingUp, TrendingDown, Activity, Loader2 } from 'lucide-react';
-import { apiService } from '../../services/apiService';
+import React from 'react';
+import { Monitor, TrendingUp, TrendingDown, Activity } from 'lucide-react';
+
+// shortcut: these sample alerts are static and have no backend action yet
+const COMING_SOON = 'Coming soon: not connected to the backend yet';
 
 export const Monitoring: React.FC = () => {
-  const [loadingStates, setLoadingStates] = useState<Record<string, boolean>>({});
-
-  const handleAlertAction = async (alertId: number, action: string) => {
-    const key = `alert-${alertId}`;
-    setLoadingStates(prev => ({ ...prev, [key]: true }));
-    try {
-      await apiService.post(`/api/alerts/${alertId}/action`, { action });
-      console.log(`Alert ${alertId} action completed:`, action);
-    } catch (error) {
-      console.error(`Failed to handle alert action:`, error);
-    } finally {
-      setLoadingStates(prev => ({ ...prev, [key]: false }));
-    }
-  };
   const metrics = [
     {
       title: 'Cost Trend (30 days)',
@@ -197,11 +185,10 @@ export const Monitoring: React.FC = () => {
                   <div className="flex items-center justify-between mt-2">
                     <span className="text-slate-400 text-xs">{alert.timestamp}</span>
                     <button 
-                      onClick={() => handleAlertAction(alert.id, alert.action)}
-                      disabled={loadingStates[`alert-${alert.id}`]}
+                      disabled
+                      title={COMING_SOON}
                       className="flex items-center space-x-1 text-blue-400 text-xs hover:text-blue-300 disabled:opacity-50 disabled:cursor-not-allowed"
                     >
-                      {loadingStates[`alert-${alert.id}`] && <Loader2 className="w-3 h-3 animate-spin" />}
                       <span>{alert.action}</span>
                     </button>
                   </div>
