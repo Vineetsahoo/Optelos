@@ -547,15 +547,19 @@ def verify_token(token: str) -> Optional[User]:
 # Authentication dependency
 async def get_current_user(credentials: Optional[HTTPAuthorizationCredentials] = Depends(security)):
     """Get current authenticated user"""
-    if not credentials:
-        # For demo purposes, return admin user if no auth
-        return data_store.users.get("admin@company.com")
-    
-    user = verify_token(credentials.credentials)
+    user = verify_token(credentials.credentials) if credentials else None
     if not user:
         raise HTTPException(status_code=401, detail="Invalid authentication credentials")
-    
+
     return user
+
+def require(permission: str):
+    """Dependency: the logged-in user must hold this permission (see get_role_permissions)"""
+    async def check(current_user: User = Depends(get_current_user)) -> User:
+        if permission not in current_user.permissions:
+            raise HTTPException(status_code=403, detail=f"Missing permission: {permission}")
+        return current_user
+    return check
 
 # Optional authentication (allows unauthenticated access)
 async def get_current_user_optional(credentials: Optional[HTTPAuthorizationCredentials] = Depends(HTTPBearer(auto_error=False))):
@@ -677,7 +681,7 @@ async def get_resources(
 @app.post("/api/resources/sync")
 async def sync_resources(
     provider: Optional[str] = None,
-    current_user: User = Depends(get_current_user)
+    current_user: User = Depends(require("approve_optimizations"))
 ):
     """Synchronize resources from cloud providers"""
     # Mock resource synchronization with longer simulation
@@ -732,7 +736,7 @@ async def get_recommendations(
 
 @app.post("/api/recommendations/generate")
 async def generate_recommendations(
-    current_user: User = Depends(get_current_user)
+    current_user: User = Depends(require("approve_optimizations"))
 ):
     # Mock AI recommendation generation
     new_recommendation = AIRecommendation(
@@ -765,7 +769,7 @@ async def generate_recommendations(
 @app.post("/api/recommendations/{recommendation_id}/apply")
 async def apply_recommendation(
     recommendation_id: str,
-    current_user: User = Depends(get_current_user)
+    current_user: User = Depends(require("execute_playbooks"))
 ):
     recommendation = next((r for r in data_store.recommendations if r.id == recommendation_id), None)
     if not recommendation:
@@ -846,7 +850,7 @@ async def get_alerts(
 @app.post("/api/alerts/{alert_id}/acknowledge")
 async def acknowledge_alert(
     alert_id: str,
-    current_user: User = Depends(get_current_user)
+    current_user: User = Depends(require("approve_optimizations"))
 ):
     """Acknowledge an alert"""
     alert = next((a for a in data_store.alerts if a.id == alert_id), None)
@@ -859,7 +863,7 @@ async def acknowledge_alert(
 @app.post("/api/alerts/{alert_id}/resolve")
 async def resolve_alert(
     alert_id: str,
-    current_user: User = Depends(get_current_user)
+    current_user: User = Depends(require("approve_optimizations"))
 ):
     """Resolve an alert"""
     alert = next((a for a in data_store.alerts if a.id == alert_id), None)
@@ -991,7 +995,7 @@ async def get_savings_forecast(
 async def connect_provider(
     provider: str,
     credentials: CloudCredentials,
-    current_user: User = Depends(get_current_user)
+    current_user: User = Depends(require("manage_settings"))
 ):
     """Connect to a cloud provider"""
     if provider not in ["aws", "azure", "gcp", "digitalocean"]:
@@ -1012,7 +1016,7 @@ async def connect_provider(
 @app.delete("/api/providers/{provider}/disconnect")
 async def disconnect_provider(
     provider: str,
-    current_user: User = Depends(get_current_user)
+    current_user: User = Depends(require("manage_settings"))
 ):
     """Disconnect from a cloud provider"""
     if provider in data_store.credentials:
@@ -1050,7 +1054,7 @@ async def get_playbook(playbook_id: str, current_user: User = Depends(get_curren
 @app.post("/api/playbooks/generate")
 async def generate_playbook(
     recommendation_id: str,
-    current_user: User = Depends(get_current_user)
+    current_user: User = Depends(require("approve_optimizations"))
 ):
     """Generate Ansible playbook for a recommendation"""
     recommendation = next((r for r in data_store.recommendations if r.id == recommendation_id), None)
