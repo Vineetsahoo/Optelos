@@ -1,71 +1,10 @@
-import React, { useState } from 'react';
-import { Zap, Play, CheckCircle, XCircle, AlertTriangle, Clock, Loader2 } from 'lucide-react';
-import { apiService } from '../../services/apiService';
+import React from 'react';
+import { Zap, Play, CheckCircle, XCircle, AlertTriangle, Clock } from 'lucide-react';
+
+// shortcut: these actions have no backend endpoint yet; enable them once main.py implements them
+const COMING_SOON = 'Coming soon: not connected to the backend yet';
 
 export const Optimizations: React.FC = () => {
-  const [loadingStates, setLoadingStates] = useState<Record<string, boolean>>({});
-
-  const handleExecuteAllSafe = async () => {
-    setLoadingStates(prev => ({ ...prev, executeAllSafe: true }));
-    try {
-      await apiService.post('/api/optimizations/execute-all-safe');
-      console.log('All safe optimizations executed successfully');
-    } catch (error) {
-      console.error('Failed to execute safe optimizations:', error);
-    } finally {
-      setLoadingStates(prev => ({ ...prev, executeAllSafe: false }));
-    }
-  };
-
-  const handleApprovePending = async () => {
-    setLoadingStates(prev => ({ ...prev, approvePending: true }));
-    try {
-      await apiService.post('/api/optimizations/approve-pending');
-      console.log('Pending actions approved successfully');
-    } catch (error) {
-      console.error('Failed to approve pending actions:', error);
-    } finally {
-      setLoadingStates(prev => ({ ...prev, approvePending: false }));
-    }
-  };
-
-  const handleReviewFailed = async () => {
-    setLoadingStates(prev => ({ ...prev, reviewFailed: true }));
-    try {
-      await apiService.get('/api/optimizations/failed-executions');
-      console.log('Failed executions reviewed successfully');
-    } catch (error) {
-      console.error('Failed to review failed executions:', error);
-    } finally {
-      setLoadingStates(prev => ({ ...prev, reviewFailed: false }));
-    }
-  };
-
-  const handleExecuteOptimization = async (id: string) => {
-    const key = `execute-${id}`;
-    setLoadingStates(prev => ({ ...prev, [key]: true }));
-    try {
-      await apiService.post(`/api/optimizations/${id}/execute`);
-      console.log(`Optimization ${id} executed successfully`);
-    } catch (error) {
-      console.error(`Failed to execute optimization ${id}:`, error);
-    } finally {
-      setLoadingStates(prev => ({ ...prev, [key]: false }));
-    }
-  };
-
-  const handleRetryOptimization = async (id: string) => {
-    const key = `retry-${id}`;
-    setLoadingStates(prev => ({ ...prev, [key]: true }));
-    try {
-      await apiService.post(`/api/optimizations/${id}/retry`);
-      console.log(`Optimization ${id} retried successfully`);
-    } catch (error) {
-      console.error(`Failed to retry optimization ${id}:`, error);
-    } finally {
-      setLoadingStates(prev => ({ ...prev, [key]: false }));
-    }
-  };
   const optimizations = [
     {
       id: 1,
@@ -210,27 +149,27 @@ export const Optimizations: React.FC = () => {
         <h2 className="text-xl font-semibold text-white mb-4">Quick Actions</h2>
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
           <button 
-            onClick={handleExecuteAllSafe}
-            disabled={loadingStates.executeAllSafe}
+            disabled
+            title={COMING_SOON}
             className="flex items-center space-x-3 p-4 bg-blue-600 rounded-lg hover:bg-blue-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
           >
-            {loadingStates.executeAllSafe ? <Loader2 className="w-5 h-5 animate-spin" /> : <Play className="w-5 h-5" />}
+            <Play className="w-5 h-5" />
             <span>Execute All Safe Optimizations</span>
           </button>
           <button 
-            onClick={handleApprovePending}
-            disabled={loadingStates.approvePending}
+            disabled
+            title={COMING_SOON}
             className="flex items-center space-x-3 p-4 bg-green-600 rounded-lg hover:bg-green-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
           >
-            {loadingStates.approvePending ? <Loader2 className="w-5 h-5 animate-spin" /> : <CheckCircle className="w-5 h-5" />}
+            <CheckCircle className="w-5 h-5" />
             <span>Approve Pending Actions</span>
           </button>
           <button 
-            onClick={handleReviewFailed}
-            disabled={loadingStates.reviewFailed}
+            disabled
+            title={COMING_SOON}
             className="flex items-center space-x-3 p-4 bg-orange-600 rounded-lg hover:bg-orange-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
           >
-            {loadingStates.reviewFailed ? <Loader2 className="w-5 h-5 animate-spin" /> : <AlertTriangle className="w-5 h-5" />}
+            <AlertTriangle className="w-5 h-5" />
             <span>Review Failed Executions</span>
           </button>
         </div>
@@ -320,21 +259,19 @@ export const Optimizations: React.FC = () => {
                 </button>
                 {optimization.status === 'pending' && (
                   <button 
-                    onClick={() => handleExecuteOptimization(optimization.id.toString())}
-                    disabled={loadingStates[`execute-${optimization.id}`]}
+                    disabled
+                    title={COMING_SOON}
                     className="flex items-center space-x-2 px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
                   >
-                    {loadingStates[`execute-${optimization.id}`] && <Loader2 className="w-4 h-4 animate-spin" />}
                     <span>Execute Now</span>
                   </button>
                 )}
                 {optimization.status === 'failed' && (
                   <button 
-                    onClick={() => handleRetryOptimization(optimization.id.toString())}
-                    disabled={loadingStates[`retry-${optimization.id}`]}
+                    disabled
+                    title={COMING_SOON}
                     className="flex items-center space-x-2 px-4 py-2 bg-orange-600 text-white rounded-lg hover:bg-orange-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
                   >
-                    {loadingStates[`retry-${optimization.id}`] && <Loader2 className="w-4 h-4 animate-spin" />}
                     <span>Retry</span>
                   </button>
                 )}

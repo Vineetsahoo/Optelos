@@ -1,81 +1,48 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Brain, TrendingDown, Zap, AlertTriangle, CheckCircle, Server, Database, HardDrive, RefreshCw, Eye, PlayCircle, Loader2 } from 'lucide-react';
-import { apiService } from '../../services/apiService';
+import { apiService, BackendRecommendation } from '../../services/apiService';
+
+const CATEGORY_ICONS: Record<string, typeof Server> = { compute: Server, storage: HardDrive, database: Database };
+
+// Backend AIRecommendation (snake_case) -> the shape this page renders
+const toCard = (r: BackendRecommendation) => ({
+  id: r.id,
+  title: r.title,
+  description: r.description,
+  impact: r.impact.toLocaleString(),
+  confidence: r.confidence,
+  priority: r.priority,
+  category: r.category,
+  resources: r.resource_ids,
+  icon: CATEGORY_ICONS[r.category] || Zap,
+  playbook: r.playbook_template,
+  reasoning: r.reasoning,
+  risks: r.risks,
+  timeline: `${r.estimated_time_hours} hours`,
+  status: r.status,
+});
 
 export const AIRecommendations: React.FC = () => {
   const [selectedCategory, setSelectedCategory] = useState('all');
   const [isGenerating, setIsGenerating] = useState(false);
   const [loadingStates, setLoadingStates] = useState<Record<string, boolean>>({});
-  const [recommendations, setRecommendations] = useState([
-    {
-      id: '1',
-      title: 'Scale Down Underutilized EC2 Instances',
-      description: 'AI detected 23 EC2 instances with <30% CPU utilization over the past 30 days. These can be safely downsized.',
-      impact: '$2,340',
-      confidence: 94,
-      priority: 'high',
-      category: 'compute',
-      resources: ['i-0x8f9a2b1c', 'i-0y7e3d4f5g', 'i-0z6c5v8n9m'],
-      icon: Server,
-      playbook: 'downsize-ec2-instances.yml',
-      reasoning: 'Historical data shows consistent low utilization patterns during peak and off-peak hours.',
-      risks: ['Potential performance impact during traffic spikes', 'Application startup time may increase'],
-      timeline: '2 hours'
-    },
-    {
-      id: '2',
-      title: 'Delete Unused EBS Volumes',
-      description: 'Found 47 unattached EBS volumes consuming storage costs without providing value.',
-      impact: '$1,847',
-      confidence: 98,
-      priority: 'high',
-      category: 'storage',
-      resources: ['vol-0abc123def', 'vol-0ghi456jkl'],
-      icon: HardDrive,
-      playbook: 'cleanup-unused-volumes.yml',
-      reasoning: 'Volumes have been unattached for >90 days with no scheduled backup dependencies.',
-      risks: ['Data loss if volume contains important data', 'Potential impact on disaster recovery procedures'],
-      timeline: '30 minutes'
-    },
-    {
-      id: '3',
-      title: 'Optimize RDS Instance Classes',
-      description: 'Database instances show memory over-provisioning. Moving to memory-optimized instances can reduce costs.',
-      impact: '$1,234',
-      confidence: 87,
-      priority: 'medium',
-      category: 'database',
-      resources: ['db-prod-mysql-01', 'db-staging-postgres-02'],
-      icon: Database,
-      playbook: 'optimize-rds-instances.yml',
-      reasoning: 'Memory utilization consistently below 45% while CPU remains optimal.',
-      risks: ['Brief downtime during instance class change', 'Connection pool reconfiguration needed'],
-      timeline: '1 hour'
-    },
-    {
-      id: '4',
-      title: 'Implement Auto-Scaling for Development Environments',
-      description: 'Development instances run 24/7 but are only actively used 8 hours per day.',
-      impact: '$892',
-      confidence: 91,
-      priority: 'medium',
-      category: 'compute',
-      resources: ['dev-web-01', 'dev-api-02', 'dev-worker-03'],
-      icon: Zap,
-      playbook: 'setup-dev-autoscaling.yml',
-      reasoning: 'Usage patterns show clear working hours with zero activity during off-hours.',
-      risks: ['Development workflow interruption', 'Increased startup time for morning work'],
-      timeline: '3 hours'
+  const [recommendations, setRecommendations] = useState<ReturnType<typeof toCard>[]>([]);
+
+  const loadRecommendations = async () => {
+    try {
+      setRecommendations((await apiService.getRecommendations()).map(toCard));
+    } catch (error) {
+      console.error('Failed to load recommendations:', error);
     }
-  ]);
+  };
+
+  useEffect(() => { loadRecommendations(); }, []);
 
   const handleGenerateRecommendations = async () => {
     setIsGenerating(true);
     try {
       await apiService.generateRecommendations();
-      // Optionally fetch fresh recommendations here
-      // const newRecommendations = await apiService.getRecommendations();
-      // setRecommendations(newRecommendations);
+      await loadRecommendations();
     } catch (error) {
       console.error('Failed to generate recommendations:', error);
     } finally {

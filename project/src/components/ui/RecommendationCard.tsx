@@ -57,6 +57,7 @@ export const RecommendationCard: React.FC<RecommendationCardProps> = ({
     } catch (error) {
       console.error('Failed to apply recommendation:', error);
       setIsApplying(false);
+      alert('Failed to apply recommendation. You may not have permission, or it was already applied.');
     }
   };
 

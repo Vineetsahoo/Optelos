@@ -1,320 +1,126 @@
-# Optelos - AI Cloud Cost Optimizer
+# Optelos – AI Cloud Cost Optimizer
 
-A comprehensive AI-powered cloud cost optimization platform that provides intelligent recommendations, automated optimizations, and real-time monitoring across AWS, Azure, and Google Cloud Platfo5. Write Tests**: Add test coverage for new functionality
+A dashboard for finding and applying cloud cost savings across AWS, Azure and Google Cloud. It shows your resources and AI cost-saving recommendations, and generates an Ansible playbook for each change.
 
-## Security and Compliance
+> **Status: demo.** The backend runs on built-in sample data held in memory. It does not connect to real cloud accounts yet, and anything you change resets when the backend restarts.
 
-## Features
+## Tech stack
 
-### Smart Recommendations Dashboard
-- **AI-Generated Cost-Saving Opportunities**: View intelligent recommendations with clear savings impact and confidence scores
-- **Resource Right-Sizing**: Automatically identify over-provisioned and underutilized resources
-- **Reserved Instance Optimization**: Get recommendations for commitment-based savings
-- **Storage Optimization**: Identify opportunities for storage tier optimization and lifecycle policies
+| Part | Tools |
+|---|---|
+| Frontend | React 18, TypeScript, Vite, Tailwind CSS, Zustand, Axios |
+| Backend | Python, FastAPI, Pydantic, Uvicorn |
 
-### One-Click Auto-Optimization
-- **Approve and Execute Optimizations**: Execute optimizations instantly through generated Ansible playbooks
-- **Playbook Generation**: AI creates safe, auditable automation scripts
-- **Execution Tracking**: Monitor optimization progress in real-time
-- **Rollback Capabilities**: Safely revert changes when needed
+## Quick start
 
-### Continuous Monitoring
-- **Real-Time Cost Tracking**: AI adapts to workload trends in real-time
-- **Alert Management**: Configurable alerts for cost spikes and optimization opportunities
-- **Performance Impact Analysis**: Monitor optimization effects on performance metrics
-- **Trend Analysis**: Historical cost and usage pattern analysis
+You need **Node.js 18+** and **Python 3.9+**. Run the backend and frontend in two terminals.
 
-### Multi-Cloud Support
-- **AWS Integration**: Complete support for EC2, RDS, S3, Lambda, and more
-- **Azure Integration**: Virtual Machines, Storage Accounts, SQL Database optimization
-- **Google Cloud Integration**: Compute Engine, Cloud Storage, BigQuery cost management
-- **Unified Dashboard**: Single view across all cloud providers
-
-### Explainable Actions
-- **Transparent Recommendations**: Every optimization is backed by clear explanations
-- **Auditable Playbooks**: All automation scripts are version controlled and reviewable
-- **Compliance Reporting**: SOC 2, ISO 27001, and GDPR compliance tracking
-- **Audit Logging**: Comprehensive activity logging for security and compliance
-
-## Architecture
-
-### Frontend (React + TypeScript)
-- **Component Library**: Reusable UI components with Tailwind CSS styling
-- **State Management**: Zustand for efficient state management
-- **Real-Time Updates**: WebSocket connections for live data
-- **Responsive Design**: Mobile-friendly interface
-
-### Backend Integration
-- **RESTful APIs**: FastAPI/Flask backend integration
-- **WebSocket Support**: Real-time bidirectional communication
-- **Authentication**: JWT-based authentication with MFA support
-- **Rate Limiting**: API rate limiting and request throttling
-
-### AI/ML Engine
-- **LLM Integration**: OpenAI GPT and Hugging Face model support
-- **Cost Forecasting**: Advanced predictive analytics with seasonality detection
-- **Anomaly Detection**: Machine learning-based cost spike detection
-- **Recommendation Engine**: Context-aware optimization suggestions
-
-### Automation Layer
-- **Ansible Integration**: Playbook generation and execution
-- **Infrastructure as Code**: Terraform and CloudFormation support
-- **Safe Execution**: Dry-run capabilities and approval workflows
-- **Version Control**: Git-based playbook management
-
-## Technology Stack
-
-### Core Technologies
-- **Frontend**: React 18, TypeScript, Vite
-- **Styling**: Tailwind CSS, Lucide React Icons
-- **State Management**: Zustand
-- **HTTP Client**: Axios with interceptors
-- **WebSockets**: Socket.io-client
-
-### Development Tools
-- **Build System**: Vite with TypeScript
-- **Testing**: Jest, React Testing Library
-- **Linting**: ESLint with TypeScript support
-- **Code Formatting**: Prettier
-- **Package Manager**: npm/yarn
-
-### Cloud SDKs
-- **AWS**: AWS SDK v3 with credential management
-- **Azure**: Azure SDK for JavaScript
-- **Google Cloud**: Google Cloud Client Libraries
-
-### AI/ML Libraries
-- **OpenAI**: GPT-3.5/4 integration for intelligent analysis
-- **Hugging Face**: Transformer models for cost prediction
-- **TensorFlow.js**: Browser-based machine learning
-- **Chart.js/Recharts**: Advanced data visualization
-
-## Getting Started
-
-### Prerequisites
-- Node.js 18+ and npm/yarn
-- Git for version control
-- Cloud provider accounts (AWS/Azure/GCP)
-- Backend API server (FastAPI/Flask)
-
-### Installation
-
-1. **Clone the repository**
-   ```bash
-   git clone https://github.com/your-org/ai-cloud-cost-optimizer.git
-   cd ai-cloud-cost-optimizer
-   ```
-
-2. **Install dependencies**
-   ```bash
-   npm install
-   ```
-
-3. **Configure environment**
-   ```bash
-   cp .env.example .env
-   # Edit .env with your configuration
-   ```
-
-4. **Start development server**
-   ```bash
-   npm run dev
-   ```
-
-5. **Build for production**
-   ```bash
-   npm run build
-   ```
-
-### Environment Configuration
-
-Create a `.env` file based on `.env.example`:
+**1. Backend** (http://localhost:8000)
 
 ```bash
-# API Configuration
-VITE_API_BASE_URL=http://localhost:8000/api
-VITE_WEBSOCKET_URL=ws://localhost:8000/ws
-
-# Feature Flags
-VITE_AI_ENABLED=true
-VITE_MULTI_CLOUD_ENABLED=true
-VITE_AUTO_OPTIMIZATION_ENABLED=false
-
-# Security Configuration
-VITE_MFA_ENABLED=true
-VITE_SESSION_TIMEOUT=86400000
-
-# Cloud Provider Configuration
-VITE_AWS_REGION=us-east-1
-VITE_AZURE_REGION=eastus
-VITE_GCP_REGION=us-central1-a
+cd project/backend
+python -m venv venv
+source venv/bin/activate        # Windows: venv\Scripts\activate
+pip install -r requirements.txt
+python -m uvicorn main:app --reload --port 8000
 ```
 
-## Usage
+**2. Frontend** (http://localhost:3000)
 
-### Dashboard Overview
-1. **Login** with your credentials (demo: admin@company.com / password)
-2. **Connect Cloud Providers** in Settings → Cloud Credentials
-3. **View Recommendations** on the AI Recommendations tab
-4. **Execute Optimizations** through the Optimizations dashboard
-5. **Monitor Progress** in the Monitoring section
-
-### Key Workflows
-
-#### Setting Up Cloud Credentials
-1. Navigate to Settings → Cloud Credentials
-2. Add AWS Access Keys, Azure Service Principal, or GCP Service Account
-3. Test connection and validate permissions
-4. Enable automatic resource discovery
-
-#### Reviewing AI Recommendations
-1. Visit AI Recommendations dashboard
-2. Review confidence scores and potential savings
-3. Read detailed explanations for each recommendation
-4. Filter by cloud provider, resource type, or savings amount
-
-#### Executing Optimizations
-1. Select recommendations to implement
-2. Review generated Ansible playbook
-3. Approve execution or schedule for later
-4. Monitor execution progress and results
-
-#### Monitoring Cost Trends
-1. Access Analytics dashboard
-2. View cost forecasts and trend analysis
-3. Set up custom alerts for cost thresholds
-4. Generate compliance and savings reports
-
-## Development
-
-### Project Structure
-```
-src/
-├── components/           # React components
-│   ├── ui/              # Reusable UI components
-│   └── dashboard/       # Dashboard-specific components
-├── services/            # API and business logic services
-├── stores/              # Zustand state management
-├── hooks/               # Custom React hooks
-├── types/               # TypeScript type definitions
-└── utils/               # Utility functions
+```bash
+cd project
+npm install
+npm run dev
 ```
 
-### Available Scripts
-- `npm run dev` - Start development server
-- `npm run build` - Build for production
-- `npm run preview` - Preview production build
-- `npm run lint` - Run ESLint
-- `npm run test` - Run test suite
+Open http://localhost:3000 and sign in with a demo account. Logging in needs the backend running.
 
-### Service Architecture
+## Demo accounts
 
-The application follows a service-oriented architecture:
+All demo accounts use the password `password123`.
 
-- **Cloud Provider Services**: Handle multi-cloud API integration
-- **AI Service**: Manages LLM interactions and recommendation generation
-- **Playbook Service**: Generates and manages Ansible automation
-- **Monitoring Service**: Real-time metrics and alerting
-- **Analytics Service**: Cost forecasting and trend analysis
-- **Auth Service**: Authentication and authorization with MFA
+| Email | Role | What it can do |
+|---|---|---|
+| `admin@company.com` | Admin | Everything, including managing users |
+| `analyst@company.com` | Analyst | View everything; sync resources, generate recommendations and playbooks, handle alerts |
 
-### Adding New Features
+Accounts created with **Register** are always **Viewer** (read only). An admin can change a user's role.
 
-1. **Define Types**: Add TypeScript interfaces in `src/types/`
-2. **Create Services**: Implement business logic in `src/services/`
-3. **Add Components**: Build React components in `src/components/`
-4. **Update Stores**: Manage state with Zustand stores
-5. **Write Tests**: Add test coverage for new functionality
+## Roles and permissions
 
-## 🔐 Security & Compliance
+The backend checks these on every request that changes something.
 
-### Authentication & Authorization
-- **Multi-Factor Authentication (MFA)**: Time-based OTP support
-- **Role-Based Access Control (RBAC)**: Admin, Manager, Analyst, Viewer roles
-- **Session Management**: Secure session handling with timeout
-- **Password Policy**: Configurable password complexity requirements
+| Action | Viewer | Analyst | Manager | Admin |
+|---|:-:|:-:|:-:|:-:|
+| View dashboards, resources, recommendations | ✓ | ✓ | ✓ | ✓ |
+| Sync resources, generate recommendations and playbooks, acknowledge alerts | | ✓ | ✓ | ✓ |
+| Apply an optimization | | | ✓ | ✓ |
+| Connect or disconnect cloud providers | | | ✓ | ✓ |
+| Manage users | | | | ✓ |
 
-### Data Protection
-- **Encryption**: AES-256 encryption for sensitive data
-- **Secure Storage**: Encrypted local storage for credentials
-- **HTTPS Only**: Secure communication in production
-- **CSRF Protection**: Cross-site request forgery prevention
+## What works today
 
-### Compliance Frameworks
-- **SOC 2 Type II**: Security controls and audit logging
-- **ISO 27001**: Information security management
-- **GDPR**: Data protection and privacy by design
-- **HIPAA**: Healthcare data protection (when applicable)
+- **Login and roles:** real accounts and tokens issued by the backend; logout ends the session on the server.
+- **Cloud Inventory:** lists resources and syncs them by provider.
+- **AI Recommendations:** loaded from the backend; you can generate new ones, view the Ansible playbook for each and apply it.
+- **Dashboard:** the top 3 open recommendations, each with a working Apply button.
 
-### Audit & Logging
-- **Comprehensive Audit Trail**: All actions logged with timestamps
-- **Security Event Monitoring**: Failed login attempts and unauthorized access
-- **Compliance Reporting**: Automated compliance status reports
-- **Risk Assessment**: Security risk scoring and recommendations
+**Not built yet.** Some buttons are greyed out with a "Coming soon" tooltip because the backend has no endpoint for them yet: 2FA, API keys, bulk "execute all safe", retrying failed optimizations, and the sample alerts on the Monitoring page. Most charts and summary numbers are also still sample data in the frontend.
 
-## Analytics and Reporting
+## Project structure
 
-### Cost Forecasting
-- **Predictive Models**: Machine learning-based cost predictions
-- **Seasonality Detection**: Automatic pattern recognition
-- **Confidence Intervals**: Statistical confidence in forecasts
-- **Scenario Analysis**: What-if cost modeling
+```
+project/
+├── backend/
+│   ├── main.py            # FastAPI app: API routes, auth, sample data
+│   ├── test_main.py       # Backend tests (pytest)
+│   └── requirements.txt
+├── src/
+│   ├── components/
+│   │   ├── dashboard/     # One file per page (Overview, Inventory, Recommendations, ...)
+│   │   └── ui/            # Shared cards and widgets
+│   ├── services/          # apiService (HTTP client), authService, and others
+│   ├── stores/            # Zustand state
+│   ├── hooks/
+│   └── types/
+├── package.json
+└── .env.example
+```
 
-### Trend Analysis
-- **Historical Analysis**: Long-term cost and usage trends
-- **Anomaly Detection**: Automated cost spike identification
-- **Performance Correlation**: Cost vs. performance analysis
-- **Resource Utilization**: Detailed usage pattern analysis
+## Useful commands
 
-### Reporting Features
-- **Executive Dashboards**: High-level cost optimization metrics
-- **Detailed Reports**: Resource-level optimization analysis
-- **Savings Tracking**: ROI calculation and payback periods
-- **Custom Reports**: Configurable reporting templates
+Run these from the `project/` folder.
 
-## Contributing
+| Command | What it does |
+|---|---|
+| `npm run dev` | Start the frontend on port 3000 |
+| `npm run build` | Production build into `dist/` |
+| `npm run lint` | ESLint |
+| `npm run type-check` | TypeScript check |
+| `npm run backend:dev` | Start the backend (with the venv active) |
+| `pytest backend/test_main.py` | Backend tests: auth, permissions and API checks |
 
-We welcome contributions! Please see our [Contributing Guidelines](CONTRIBUTING.md) for details.
+## API
 
-### Development Guidelines
-1. Follow TypeScript best practices
-2. Write comprehensive tests for new features
-3. Use semantic commit messages
-4. Update documentation for API changes
-5. Ensure compliance with security standards
+The backend serves interactive API docs at **http://localhost:8000/docs**. The main endpoints are:
 
-### Code Style
-- Use TypeScript strict mode
-- Follow ESLint configuration
-- Use Prettier for code formatting
-- Write meaningful variable and function names
-- Add JSDoc comments for public APIs
+| Area | Endpoints |
+|---|---|
+| Auth | `POST /api/auth/login`, `/register`, `/logout`, `GET /api/auth/me` |
+| Resources | `GET /api/resources`, `POST /api/resources/sync?provider=aws` |
+| Recommendations | `GET /api/recommendations`, `POST /api/recommendations/generate`, `POST /api/recommendations/{id}/apply` |
+| Playbooks | `POST /api/playbooks/generate?recommendation_id=...` |
+| Alerts | `GET /api/alerts`, `POST /api/alerts/{id}/acknowledge`, `/resolve` |
+| Providers | `GET /api/providers`, `POST /api/providers/{name}/connect`, `DELETE /api/providers/{name}/disconnect` |
+| Live updates | WebSocket at `ws://localhost:8000/ws` |
 
-## License
+Every endpoint except login and register needs an `Authorization: Bearer <token>` header.
 
-This project is licensed under the MIT License - see the [LICENSE](LICENSE) file for details.
+## Before using this in production
 
-## Support
-
-### Documentation
-- [API Documentation](docs/api.md)
-- [Deployment Guide](docs/deployment.md)
-- [Security Best Practices](docs/security.md)
-- [Troubleshooting Guide](docs/troubleshooting.md)
-
-### Community
-- GitHub Issues for bug reports and feature requests
-- Discussion forum for general questions
-- Slack channel for real-time support
-- Monthly community calls
-
-### Enterprise Support
-For enterprise customers, we provide:
-- 24/7 technical support
-- Custom integration assistance
-- On-site training and consulting
-- Priority feature development
-
----
-
-*Optimize your cloud costs intelligently with AI-powered recommendations and automated execution.*
+- Connect the real cloud SDKs (boto3, Azure SDK, Google Cloud client) instead of the sample data.
+- Store users and data in a database. Right now everything lives in memory.
+- Hash passwords with bcrypt or argon2 instead of SHA-256.
+- Require login on the WebSocket.
+- Build the endpoints behind the "Coming soon" buttons.
+- Upgrade Vite (a major-version upgrade) to fix a known security issue in its dev server.

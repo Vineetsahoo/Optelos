@@ -1,5 +1,23 @@
 import axios, { AxiosInstance, AxiosRequestConfig } from 'axios';
 
+// Shape of AIRecommendation as returned by backend/main.py
+export interface BackendRecommendation {
+  id: string;
+  title: string;
+  description: string;
+  impact: number;
+  confidence: number;
+  priority: string;
+  category: string;
+  resource_ids: string[];
+  reasoning: string;
+  risks: string[];
+  estimated_time_hours: number;
+  playbook_template: string;
+  created_at: string;
+  status: string;
+}
+
 export class ApiService {
   private api: AxiosInstance;
 
@@ -86,7 +104,7 @@ export class ApiService {
     if (priority) params.append('priority', priority);
     if (category) params.append('category', category);
     
-    return this.get(`/recommendations?${params.toString()}`);
+    return this.get<BackendRecommendation[]>(`/recommendations?${params.toString()}`);
   }
 
   async generateRecommendations() {
