@@ -34,7 +34,8 @@ export class ApiService {
       (error) => {
         console.error('API Error:', error.response?.data || error.message);
         
-        if (error.response?.status === 401) {
+        // A failed login is a wrong password, not an expired session: let the login form show it
+        if (error.response?.status === 401 && !error.config?.url?.includes('/auth/login')) {
           // Token expired or invalid
           localStorage.removeItem('auth_token');
           localStorage.removeItem('current_user');
@@ -77,7 +78,7 @@ export class ApiService {
   }
 
   async syncResources(provider?: string) {
-    return this.post('/resources/sync', { provider });
+    return this.post('/resources/sync', undefined, { params: { provider } });
   }
 
   async getRecommendations(priority?: string, category?: string) {
@@ -159,7 +160,7 @@ export class ApiService {
   }
 
   async generatePlaybook(recommendationId: string) {
-    return this.post('/playbooks/generate', { recommendation_id: recommendationId });
+    return this.post('/playbooks/generate', undefined, { params: { recommendation_id: recommendationId } });
   }
 
   async getProviders() {
