@@ -1,4 +1,5 @@
 import { User, UserRole, Permission, AuditLog } from '../types';
+import { apiService } from './apiService';
 
 export interface IAuthService {
   login(email: string, password: string): Promise<{ user: User; token: string }>;
@@ -58,21 +59,27 @@ export class AuthService implements IAuthService {
 
   async login(email: string, password: string): Promise<{ user: User; token: string }> {
     try {
-      // Mock authentication - In production, this would call the backend API
-      if (this.isValidCredentials(email, password)) {
-        const user = this.getMockUser(email);
-        const token = this.generateMockToken(user);
-        
-        // Store in localStorage
-        localStorage.setItem(this.tokenKey, token);
-        localStorage.setItem(this.userKey, JSON.stringify(user));
-        
-        return { user, token };
-      } else {
-        throw new Error('Invalid credentials');
-      }
+      // The backend checks the password and issues the token every API call needs
+      const res = await apiService.login(email, password) as { access_token: string; user: any };
+      const token = res.access_token;
+      const user: User = {
+        id: res.user.id,
+        email: res.user.email,
+        name: res.user.name,
+        role: res.user.role,
+        permissions: res.user.permissions,
+        createdAt: new Date(res.user.created_at),
+        lastLoginAt: res.user.last_login_at ? new Date(res.user.last_login_at) : undefined,
+        isActive: res.user.is_active,
+      };
+
+      localStorage.setItem(this.tokenKey, token);
+      localStorage.setItem(this.userKey, JSON.stringify(user));
+
+      return { user, token };
     } catch (error) {
-      throw new Error('Authentication failed: ' + (error instanceof Error ? error.message : 'Unknown error'));
+      const detail = (error as any)?.response?.data?.detail;
+      throw new Error('Authentication failed: ' + (detail || (error instanceof Error ? error.message : 'Unknown error')));
     }
   }
 
@@ -142,14 +149,8 @@ export class AuthService implements IAuthService {
         return null;
       }
 
-      const user = JSON.parse(userStr) as User;
-      
-      // Validate token (mock validation)
-      if (this.isTokenValid(token)) {
-        return user;
-      }
-      
-      return null;
+      // The token is opaque; the backend rejects expired ones with 401 and apiService then logs out
+      return JSON.parse(userStr) as User;
     } catch (error) {
       console.error('Get current user error:', error);
       return null;
@@ -172,32 +173,6 @@ export class AuthService implements IAuthService {
     }
   }
 
-  private isValidCredentials(email: string, password: string): boolean {
-    // Mock credential validation
-    return email.includes('@') && password.length >= 6;
-  }
-
-  private getMockUser(email: string): User {
-    const roleMap: Record<string, UserRole> = {
-      'admin@company.com': 'admin',
-      'manager@company.com': 'manager',
-      'analyst@company.com': 'analyst'
-    };
-
-    const role = roleMap[email] || 'viewer';
-    
-    return {
-      id: `user_${email.split('@')[0]}`,
-      email,
-      name: email.split('@')[0].replace('.', ' ').toUpperCase(),
-      role,
-      permissions: this.getRolePermissions(role),
-      createdAt: new Date(),
-      lastLoginAt: new Date(),
-      isActive: true
-    };
-  }
-
   private generateMockToken(user: User): string {
     const payload = {
       userId: user.id,
@@ -207,15 +182,6 @@ export class AuthService implements IAuthService {
     };
     
     return btoa(JSON.stringify(payload));
-  }
-
-  private isTokenValid(token: string): boolean {
-    try {
-      const payload = JSON.parse(atob(token));
-      return payload.exp > Date.now();
-    } catch {
-      return false;
-    }
   }
 
   private getRolePermissions(role: UserRole): Permission[] {

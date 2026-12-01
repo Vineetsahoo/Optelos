@@ -523,35 +523,26 @@ class ConnectionManager:
 manager = ConnectionManager()
 
 # Authentication utilities
+# shortcut: opaque tokens kept in memory, lost on restart; switch to signed JWTs when there is a real DB
+active_tokens: Dict[str, tuple] = {}  # token -> (email, expires_at)
+
 def create_access_token(user: User) -> str:
-    """Create a simple access token (use JWT in production)"""
-    token_data = {
-        "user_id": user.id,
-        "email": user.email,
-        "role": user.role,
-        "exp": datetime.now() + timedelta(hours=24)
-    }
-    # Simple base64 encoding (use proper JWT in production)
-    return secrets.token_urlsafe(32) + ":" + json.dumps(token_data, default=str)
+    """Create an opaque random token; nothing in it can be forged or edited by the client"""
+    token = secrets.token_urlsafe(32)
+    active_tokens[token] = (user.email, datetime.now() + timedelta(hours=24))
+    return token
 
 def verify_token(token: str) -> Optional[User]:
     """Verify access token and return user"""
-    try:
-        parts = token.split(":")
-        if len(parts) != 2:
-            return None
-        
-        token_data = json.loads(parts[1])
-        exp_time = datetime.fromisoformat(token_data["exp"])
-        
-        if datetime.now() > exp_time:
-            return None
-        
-        # Find user by email
-        user = data_store.users.get(token_data["email"])
-        return user
-    except:
+    entry = active_tokens.get(token)
+    if not entry:
         return None
+    email, expires_at = entry
+    if datetime.now() > expires_at:
+        active_tokens.pop(token, None)
+        return None
+    user = data_store.users.get(email)
+    return user if user and user.is_active else None
 
 # Authentication dependency
 async def get_current_user(credentials: Optional[HTTPAuthorizationCredentials] = Depends(security)):
@@ -593,7 +584,7 @@ async def login(user_login: UserLogin):
         raise HTTPException(status_code=401, detail="Invalid email or password")
     
     stored_password = data_store.user_passwords.get(user_login.email)
-    if not stored_password or stored_password != data_store._hash_password(user_login.password):
+    if not stored_password or not secrets.compare_digest(stored_password, data_store._hash_password(user_login.password)):
         raise HTTPException(status_code=401, detail="Invalid email or password")
     
     if not user.is_active:
@@ -613,13 +604,13 @@ async def register(user_create: UserCreate):
     if user_create.email in data_store.users:
         raise HTTPException(status_code=400, detail="Email already registered")
     
-    # Create new user
+    # Self-registration is always "viewer"; an admin can raise the role via PUT /api/users/{id}
     new_user = User(
         id=f"user-{uuid.uuid4().hex[:8]}",
         email=user_create.email,
         name=user_create.name,
-        role=user_create.role,
-        permissions=get_role_permissions(user_create.role),
+        role="viewer",
+        permissions=get_role_permissions("viewer"),
         created_at=datetime.now(),
         is_active=True
     )
@@ -636,8 +627,10 @@ async def get_current_user_profile(current_user: User = Depends(get_current_user
     return current_user
 
 @app.post("/api/auth/logout")
-async def logout():
-    """Logout user (client should delete token)"""
+async def logout(credentials: Optional[HTTPAuthorizationCredentials] = Depends(HTTPBearer(auto_error=False))):
+    """Logout user and revoke the token server-side"""
+    if credentials:
+        active_tokens.pop(credentials.credentials, None)
     return {"message": "Logged out successfully"}
 
 def get_role_permissions(role: str) -> List[str]:
@@ -1195,7 +1188,9 @@ async def websocket_endpoint(websocket: WebSocket):
                     "timestamp": datetime.now().isoformat()
                 }))
                 
-    except WebSocketDisconnect:
+    except (WebSocketDisconnect, json.JSONDecodeError):
+        pass
+    finally:
         manager.disconnect(websocket)
 
 # Background tasks
