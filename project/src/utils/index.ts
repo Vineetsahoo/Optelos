@@ -188,7 +188,7 @@ export const validationUtils = {
     }
   },
 
-  validateCloudCredentials: (provider: string, credentials: any): { valid: boolean; errors: string[] } => {
+  validateCloudCredentials: (provider: string, credentials: Record<string, string | undefined>): { valid: boolean; errors: string[] } => {
     const errors: string[] = [];
 
     switch (provider) {
@@ -248,7 +248,7 @@ export const dataUtils = {
     });
   },
 
-  filterBy: <T>(array: T[], filters: Partial<Record<keyof T, any>>): T[] => {
+  filterBy: <T>(array: T[], filters: Partial<Record<keyof T, unknown>>): T[] => {
     return array.filter(item => {
       return Object.entries(filters).every(([key, value]) => {
         if (value === null || value === undefined || value === '') return true;
@@ -275,7 +275,7 @@ export const dataUtils = {
 export const chartUtils = {
   generateCostTrendData: (metrics: CostMetric[], days: number = 30): Array<{ date: string; cost: number }> => {
     const sortedMetrics = metrics
-      .filter(m => dateUtils.isWithinTimeRange(m.timestamp, `${days}d` as any))
+      .filter(m => dateUtils.isWithinTimeRange(m.timestamp, `${days}d` as '7d' | '30d' | '90d' | '1y'))
       .sort((a, b) => a.timestamp.getTime() - b.timestamp.getTime());
 
     const groupedByDate = dataUtils.groupBy(sortedMetrics, 'timestamp');
@@ -315,7 +315,7 @@ export const chartUtils = {
 
 // Local storage utilities
 export const storageUtils = {
-  set: (key: string, value: any): void => {
+  set: (key: string, value: unknown): void => {
     try {
       localStorage.setItem(key, JSON.stringify(value));
     } catch (error) {
@@ -352,21 +352,22 @@ export const storageUtils = {
 
 // API utilities
 export const apiUtils = {
-  buildQueryString: (params: Record<string, any>): string => {
-    const filtered = Object.entries(params).filter(([_, value]) => 
+  buildQueryString: (params: Record<string, unknown>): string => {
+    const filtered = Object.entries(params).filter(([, value]) => 
       value !== null && value !== undefined && value !== ''
     );
     
     if (filtered.length === 0) return '';
     
     const queryString = filtered
-      .map(([key, value]) => `${encodeURIComponent(key)}=${encodeURIComponent(value)}`)
+      .map(([key, value]) => `${encodeURIComponent(key)}=${encodeURIComponent(String(value))}`)
       .join('&');
     
     return `?${queryString}`;
   },
 
-  handleApiError: (error: any): string => {
+  handleApiError: (err: unknown): string => {
+    const error = err as { response?: { data?: { message?: string }; status?: number; statusText?: string }; request?: unknown; message?: string };
     if (error.response) {
       // Server responded with error status
       return error.response.data?.message || `Error ${error.response.status}: ${error.response.statusText}`;
@@ -384,7 +385,7 @@ export const apiUtils = {
     maxAttempts: number = 3,
     delay: number = 1000
   ): Promise<T> => {
-    let lastError: any;
+    let lastError: unknown;
     
     for (let attempt = 1; attempt <= maxAttempts; attempt++) {
       try {

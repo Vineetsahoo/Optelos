@@ -21,7 +21,7 @@ export interface BackendRecommendation {
 export class ApiService {
   private api: AxiosInstance;
 
-  constructor(baseUrl: string = 'http://localhost:8000/api') {
+  constructor(baseUrl: string = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000/api') {
     this.api = axios.create({
       baseURL: baseUrl,
       timeout: 30000,
@@ -71,12 +71,12 @@ export class ApiService {
     return response.data;
   }
 
-  async post<T>(url: string, data?: any, config?: AxiosRequestConfig): Promise<T> {
+  async post<T>(url: string, data?: unknown, config?: AxiosRequestConfig): Promise<T> {
     const response = await this.api.post(url, data, config);
     return response.data;
   }
 
-  async put<T>(url: string, data?: any, config?: AxiosRequestConfig): Promise<T> {
+  async put<T>(url: string, data?: unknown, config?: AxiosRequestConfig): Promise<T> {
     const response = await this.api.put(url, data, config);
     return response.data;
   }
@@ -185,7 +185,7 @@ export class ApiService {
     return this.get('/providers');
   }
 
-  async connectProvider(provider: string, credentials: any) {
+  async connectProvider(provider: string, credentials: unknown) {
     return this.post(`/providers/${provider}/connect`, credentials);
   }
 
