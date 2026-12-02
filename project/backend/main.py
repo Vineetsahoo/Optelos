@@ -1,6 +1,6 @@
 # AI Cloud Cost Optimizer - Backend API
 
-from fastapi import FastAPI, HTTPException, Depends, WebSocket, WebSocketDisconnect, BackgroundTasks
+from fastapi import FastAPI, HTTPException, Depends, WebSocket, WebSocketDisconnect, BackgroundTasks, Query
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from pydantic import BaseModel, Field
@@ -25,10 +25,11 @@ logger = logging.getLogger(__name__)
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     # Startup
-    asyncio.create_task(generate_periodic_alerts())
+    alerts_task = asyncio.create_task(generate_periodic_alerts())  # keep a reference or it can be garbage collected
     logger.info("AI Cloud Cost Optimizer API started successfully")
     yield
     # Shutdown
+    alerts_task.cancel()
     logger.info("AI Cloud Cost Optimizer API shutting down")
 
 app = FastAPI(
@@ -167,10 +168,15 @@ class User(BaseModel):
         }
 
 class UserCreate(BaseModel):
-    email: str
-    name: str
-    password: str
+    email: str = Field(..., min_length=3)
+    name: str = Field(..., min_length=1)
+    password: str = Field(..., min_length=8)
     role: str = "viewer"
+
+class UserUpdate(BaseModel):
+    name: Optional[str] = Field(None, min_length=1)
+    role: Optional[str] = None
+    is_active: Optional[bool] = None
 
 class UserLogin(BaseModel):
     email: str
@@ -522,6 +528,8 @@ class ConnectionManager:
 
 manager = ConnectionManager()
 
+PROVIDERS = ["aws", "azure", "gcp", "digitalocean"]
+
 # Authentication utilities
 # shortcut: opaque tokens kept in memory, lost on restart; switch to signed JWTs when there is a real DB
 active_tokens: Dict[str, tuple] = {}  # token -> (email, expires_at)
@@ -583,11 +591,12 @@ async def health_check():
 @app.post("/api/auth/login", response_model=Token)
 async def login(user_login: UserLogin):
     """Authenticate user and return token"""
-    user = data_store.users.get(user_login.email)
+    email = user_login.email.strip().lower()
+    user = data_store.users.get(email)
     if not user:
         raise HTTPException(status_code=401, detail="Invalid email or password")
     
-    stored_password = data_store.user_passwords.get(user_login.email)
+    stored_password = data_store.user_passwords.get(email)
     if not stored_password or not secrets.compare_digest(stored_password, data_store._hash_password(user_login.password)):
         raise HTTPException(status_code=401, detail="Invalid email or password")
     
@@ -605,13 +614,14 @@ async def login(user_login: UserLogin):
 @app.post("/api/auth/register", response_model=User)
 async def register(user_create: UserCreate):
     """Register new user"""
-    if user_create.email in data_store.users:
+    email = user_create.email.strip().lower()
+    if email in data_store.users:
         raise HTTPException(status_code=400, detail="Email already registered")
     
     # Self-registration is always "viewer"; an admin can raise the role via PUT /api/users/{id}
     new_user = User(
         id=f"user-{uuid.uuid4().hex[:8]}",
-        email=user_create.email,
+        email=email,
         name=user_create.name,
         role="viewer",
         permissions=get_role_permissions("viewer"),
@@ -636,6 +646,8 @@ async def logout(credentials: Optional[HTTPAuthorizationCredentials] = Depends(H
     if credentials:
         active_tokens.pop(credentials.credentials, None)
     return {"message": "Logged out successfully"}
+
+ROLES = ["admin", "manager", "analyst", "viewer"]
 
 def get_role_permissions(role: str) -> List[str]:
     """Get permissions for a role"""
@@ -684,11 +696,15 @@ async def sync_resources(
     current_user: User = Depends(require("approve_optimizations"))
 ):
     """Synchronize resources from cloud providers"""
-    # Mock resource synchronization with longer simulation
+    provider = provider.lower() if provider else None
+    if provider and provider not in PROVIDERS:
+        raise HTTPException(status_code=400, detail="Unsupported provider")
     await asyncio.sleep(2)  # Simulate API call delay
-    
-    # Add some new mock resources if syncing
-    if provider == "aws" or not provider:
+
+    # Only AWS has mock discovery; other providers add nothing
+    added = 0
+    if provider in (None, "aws"):
+        added = 1
         new_resource = CloudResource(
             id=f"i-{uuid.uuid4().hex[:16]}",
             name=f"auto-discovered-{random.randint(1000, 9999)}",
@@ -705,16 +721,16 @@ async def sync_resources(
             metadata={"instance_type": "t3.micro", "availability_zone": "us-west-2a"}
         )
         data_store.resources.append(new_resource)
-    
+
     # Broadcast update to WebSocket clients
     await manager.broadcast({
         "type": "resource_sync_completed",
         "provider": provider or "all",
-        "new_resources": 1 if provider else 0,
+        "new_resources": added,
         "timestamp": datetime.now().isoformat()
     })
     
-    return {"message": "Resource sync completed", "provider": provider, "resources_added": 1}
+    return {"message": "Resource sync completed", "provider": provider, "resources_added": added}
 
 # AI Recommendations
 @app.get("/api/recommendations", response_model=List[AIRecommendation])
@@ -774,7 +790,9 @@ async def apply_recommendation(
     recommendation = next((r for r in data_store.recommendations if r.id == recommendation_id), None)
     if not recommendation:
         raise HTTPException(status_code=404, detail="Recommendation not found")
-    
+    if recommendation.status != "pending":
+        raise HTTPException(status_code=409, detail=f"Recommendation is already {recommendation.status}")
+
     # Create execution record
     execution = PlaybookExecution(
         id=f"exec-{datetime.now().timestamp()}",
@@ -877,7 +895,7 @@ async def resolve_alert(
 @app.get("/api/analytics/cost-metrics")
 async def get_cost_metrics(
     provider: Optional[str] = None,
-    days: int = 30,
+    days: int = Query(30, ge=1, le=365),
     current_user: User = Depends(get_current_user)
 ):
     """Get cost metrics with optional provider filtering"""
@@ -973,7 +991,7 @@ async def get_optimization_impact(current_user: User = Depends(get_current_user)
 
 @app.get("/api/analytics/savings-forecast")
 async def get_savings_forecast(
-    months: int = 12,
+    months: int = Query(12, ge=1, le=60),
     current_user: User = Depends(get_current_user)
 ):
     """Get savings forecast for specified months"""
@@ -998,7 +1016,7 @@ async def connect_provider(
     current_user: User = Depends(require("manage_settings"))
 ):
     """Connect to a cloud provider"""
-    if provider not in ["aws", "azure", "gcp", "digitalocean"]:
+    if provider not in PROVIDERS:
         raise HTTPException(status_code=400, detail="Unsupported provider")
     
     # Mock provider connection validation
@@ -1034,7 +1052,7 @@ async def disconnect_provider(
 async def get_providers(current_user: User = Depends(get_current_user)):
     return {
         "connected_providers": list(data_store.credentials.keys()),
-        "available_providers": ["aws", "azure", "gcp", "digitalocean"]
+        "available_providers": PROVIDERS
     }
 
 # Playbook Management
@@ -1142,7 +1160,7 @@ async def get_users(current_user: User = Depends(get_current_user)):
 @app.put("/api/users/{user_id}", response_model=User)
 async def update_user(
     user_id: str,
-    updates: dict,
+    updates: UserUpdate,
     current_user: User = Depends(get_current_user)
 ):
     """Update user (admin only or own profile)"""
@@ -1159,20 +1177,32 @@ async def update_user(
     if not target_user:
         raise HTTPException(status_code=404, detail="User not found")
     
-    # Update allowed fields
-    if "name" in updates:
-        target_user.name = updates["name"]
-    if "role" in updates and current_user.role == "admin":
-        target_user.role = updates["role"]
-        target_user.permissions = get_role_permissions(updates["role"])
-    if "is_active" in updates and current_user.role == "admin":
-        target_user.is_active = updates["is_active"]
-    
+    changes = updates.dict(exclude_unset=True)
+    is_admin = current_user.role == "admin"
+    if "role" in changes:
+        if changes["role"] not in ROLES:
+            raise HTTPException(status_code=422, detail=f"Role must be one of {ROLES}")
+    # Admin-only fields are ignored for non-admins; an admin may not remove their own admin access
+    if target_user.id == current_user.id and (changes.get("is_active") is False or changes.get("role", "admin") != "admin") and is_admin:
+        raise HTTPException(status_code=400, detail="You cannot demote or deactivate your own admin account")
+
+    if "name" in changes:
+        target_user.name = changes["name"]
+    if "role" in changes and is_admin:
+        target_user.role = changes["role"]
+        target_user.permissions = get_role_permissions(changes["role"])
+    if "is_active" in changes and is_admin:
+        target_user.is_active = changes["is_active"]
+
     return target_user
 
 # WebSocket endpoint
 @app.websocket("/ws")
-async def websocket_endpoint(websocket: WebSocket):
+async def websocket_endpoint(websocket: WebSocket, token: Optional[str] = None):
+    # Browsers cannot set headers on a WebSocket, so the token comes as ?token=
+    if not token or not verify_token(token):
+        await websocket.close(code=1008)
+        return
     await manager.connect(websocket)
     try:
         # Send initial connection confirmation
@@ -1192,7 +1222,7 @@ async def websocket_endpoint(websocket: WebSocket):
                     "timestamp": datetime.now().isoformat()
                 }))
                 
-    except (WebSocketDisconnect, json.JSONDecodeError):
+    except (WebSocketDisconnect, ValueError, AttributeError):  # bad JSON or a non-object message
         pass
     finally:
         manager.disconnect(websocket)
