@@ -1,5 +1,36 @@
 import React, { useState } from 'react';
-import { TrendingUp, BarChart3, PieChart, Calendar } from 'lucide-react';
+import { PageHeader } from '../ui/PageHeader';
+import { formatUsd } from '../../utils/format';
+
+// shortcut: all figures on this page are sample data, not from the backend; replace when real billing data is connected
+const summary = [
+  { label: 'Total spend', value: '$142,847', change: '−12.3%', tone: 'good' },
+  { label: 'Average daily cost', value: '$4,761', change: '−8.7%', tone: 'good' },
+  { label: 'Total savings', value: '$8,960', change: '+24.1%', tone: 'good', savings: true },
+  { label: 'Cost per resource', value: '$114', change: '+3.2%', tone: 'bad' },
+] as const;
+
+const forecast = [
+  { label: 'Next 30 days', value: '$22,350', change: '−6.3%' },
+  { label: 'Next 90 days', value: '$65,200', change: '−8.1%' },
+  { label: 'Annual projection', value: '$258,400', change: '−11.2%' },
+];
+
+const providerColors = { aws: 'bg-[#B7791F]', azure: 'bg-[#2F6FB5]', gcp: 'bg-[#1B8A8F]' };
+
+const utilizationStatus = (u: number) =>
+  u >= 80 ? { label: 'Well used', cls: 'bg-mint/10 text-mint' }
+  : u >= 50 ? { label: 'Moderate', cls: 'bg-warn/15 text-warn' }
+  : { label: 'Underused', cls: 'bg-risk/15 text-risk' };
+
+const Bar: React.FC<{ value: number; label: string }> = ({ value, label }) => (
+  <div className="flex items-center gap-3">
+    <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-white/10" role="img" aria-label={`${label}: ${value}%`}>
+      <div className="bar-fill h-full rounded-full bg-ember" style={{ width: `${value}%` }} />
+    </div>
+    <span className="w-9 text-right text-sm">{value}%</span>
+  </div>
+);
 
 export const Analytics: React.FC = () => {
   const [timeRange, setTimeRange] = useState('30d');
@@ -14,248 +45,174 @@ export const Analytics: React.FC = () => {
   ];
 
   const utilizationData = [
-    { service: 'EC2 Instances', utilization: 65, cost: 8500 },
-    { service: 'RDS Databases', utilization: 78, cost: 3200 },
-    { service: 'EBS Volumes', utilization: 45, cost: 1800 },
-    { service: 'Load Balancers', utilization: 89, cost: 1200 },
-    { service: 'Lambda Functions', utilization: 12, cost: 800 }
+    { service: 'EC2 instances', utilization: 65, cost: 8500 },
+    { service: 'RDS databases', utilization: 78, cost: 3200 },
+    { service: 'EBS volumes', utilization: 45, cost: 1800 },
+    { service: 'Load balancers', utilization: 89, cost: 1200 },
+    { service: 'Lambda functions', utilization: 12, cost: 800 }
   ];
 
   const savingsData = [
     { category: 'Rightsizing', amount: 3240, percentage: 36 },
-    { category: 'Unused Resources', amount: 2850, percentage: 32 },
-    { category: 'Storage Optimization', amount: 1890, percentage: 21 },
-    { category: 'Reserved Instances', amount: 980, percentage: 11 }
+    { category: 'Unused resources', amount: 2850, percentage: 32 },
+    { category: 'Storage optimization', amount: 1890, percentage: 21 },
+    { category: 'Reserved instances', amount: 980, percentage: 11 }
   ];
 
+  const maxTotal = Math.max(...costData.map((d) => d.aws + d.azure + d.gcp));
+
   return (
-    <div className="space-y-8">
-      <div className="bg-white/80 dark:bg-slate-800/80 backdrop-blur-lg rounded-3xl p-8 border border-slate-200/50 dark:border-slate-700/50 shadow-xl">
-        <div className="flex items-center justify-between">
-          <div>
-            <div className="flex items-center space-x-4 mb-4">
-              <div className="w-16 h-16 bg-gradient-to-br from-green-500 to-emerald-600 rounded-3xl flex items-center justify-center shadow-lg">
-                <TrendingUp className="w-8 h-8 text-white" />
-              </div>
-              <div>
-                <h1 className="text-4xl font-bold bg-gradient-to-r from-slate-800 via-green-600 to-emerald-600 dark:from-white dark:via-green-300 dark:to-emerald-300 bg-clip-text text-transparent">
-                  Cost Analytics
-                </h1>
-                <p className="text-lg text-slate-600 dark:text-slate-300 mt-2">
-                  Deep insights into your cloud spending patterns
-                </p>
-              </div>
-            </div>
-          </div>
-          <div className="flex items-center space-x-4">
-            <div className="hidden lg:block">
-              <div className="w-24 h-24 bg-gradient-to-br from-green-500 to-emerald-600 rounded-3xl flex items-center justify-center shadow-lg">
-                <BarChart3 className="w-12 h-12 text-white" />
-              </div>
-            </div>
-            <div className="flex items-center space-x-3 bg-white/60 dark:bg-slate-700/60 backdrop-blur-lg rounded-2xl p-4 border border-slate-200/50 dark:border-slate-600/50">
-              <Calendar className="w-5 h-5 text-slate-600 dark:text-slate-400" />
-              <select
-                value={timeRange}
-                onChange={(e) => setTimeRange(e.target.value)}
-                className="bg-transparent border-none text-slate-800 dark:text-white focus:outline-none font-medium"
-              >
-              <option value="7d">Last 7 days</option>
-              <option value="30d">Last 30 days</option>
-              <option value="90d">Last 3 months</option>
-              <option value="1y">Last year</option>
-            </select>
-          </div>
-        </div>
-      </div>
+    <div className="space-y-6">
+      <PageHeader title="Cost analytics" description="Spend trends, utilization and savings by category. Figures are sample data.">
+        <label className="flex items-center gap-2 text-sm text-muted">
+          Time range
+          <select
+            value={timeRange}
+            onChange={(e) => setTimeRange(e.target.value)}
+            className="rounded-md border border-line bg-surface px-2.5 py-2 text-sm text-fg"
+          >
+            <option value="7d">Last 7 days</option>
+            <option value="30d">Last 30 days</option>
+            <option value="90d">Last 3 months</option>
+            <option value="1y">Last year</option>
+          </select>
+        </label>
+      </PageHeader>
 
-      {/* Summary Cards */}
-      <div className="grid grid-cols-1 md:grid-cols-4 gap-6 mb-8">
-        <div className="bg-slate-800 rounded-xl p-6">
-          <div className="flex items-center justify-between mb-2">
-            <span className="text-slate-400 text-sm">Total Spend</span>
-            <BarChart3 className="w-5 h-5 text-blue-400" />
+      <dl className="panel grid grid-cols-2 divide-line max-lg:[&>div:nth-child(n+3)]:border-t max-lg:[&>div:nth-child(even)]:border-l lg:grid-cols-4 lg:divide-x">
+        {summary.map((m) => (
+          <div key={m.label} className="border-line px-5 py-4">
+            <dt className="text-sm text-muted">{m.label}</dt>
+            <dd className={`mt-1 text-3xl font-semibold tracking-tight ${'savings' in m ? 'text-mint' : ''}`}>{m.value}</dd>
+            <dd className={`mt-1 text-sm ${m.tone === 'good' ? 'text-mint' : 'text-risk'}`}>{m.change} vs last period</dd>
           </div>
-          <p className="text-2xl font-bold text-white">$142,847</p>
-          <p className="text-green-400 text-sm">-12.3% vs last period</p>
-        </div>
-        <div className="bg-slate-800 rounded-xl p-6">
-          <div className="flex items-center justify-between mb-2">
-            <span className="text-slate-400 text-sm">Avg Daily Cost</span>
-            <TrendingUp className="w-5 h-5 text-green-400" />
-          </div>
-          <p className="text-2xl font-bold text-white">$4,761</p>
-          <p className="text-green-400 text-sm">-8.7% vs last period</p>
-        </div>
-        <div className="bg-slate-800 rounded-xl p-6">
-          <div className="flex items-center justify-between mb-2">
-            <span className="text-slate-400 text-sm">Total Savings</span>
-            <div className="w-5 h-5 text-green-400 flex items-center justify-center font-bold">$</div>
-          </div>
-          <p className="text-2xl font-bold text-green-400">$8,960</p>
-          <p className="text-green-400 text-sm">+24.1% vs last period</p>
-        </div>
-        <div className="bg-slate-800 rounded-xl p-6">
-          <div className="flex items-center justify-between mb-2">
-            <span className="text-slate-400 text-sm">Cost Per Resource</span>
-            <PieChart className="w-5 h-5 text-purple-400" />
-          </div>
-          <p className="text-2xl font-bold text-white">$114</p>
-          <p className="text-red-400 text-sm">+3.2% vs last period</p>
-        </div>
-      </div>
+        ))}
+      </dl>
 
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 mb-8">
-        {/* Cost Trends Chart */}
-        <div className="bg-slate-800 rounded-xl p-6">
-          <h2 className="text-xl font-semibold text-white mb-4">Multi-Cloud Cost Trends</h2>
-          <div className="space-y-4">
-            {/* Chart placeholder - simplified visualization */}
-            <div className="h-64 bg-slate-700 rounded-lg p-4 flex items-end justify-between space-x-2">
-              {costData.map((data, index) => (
-                <div key={index} className="flex-1 flex flex-col items-center space-y-2">
-                  <div className="flex flex-col space-y-1 w-full">
-                    <div 
-                      className="bg-orange-500 rounded-t-sm"
-                      style={{ height: `${(data.aws / 15000) * 120}px` }}
-                    ></div>
-                    <div 
-                      className="bg-blue-500"
-                      style={{ height: `${(data.azure / 15000) * 120}px` }}
-                    ></div>
-                    <div 
-                      className="bg-green-500 rounded-b-sm"
-                      style={{ height: `${(data.gcp / 15000) * 120}px` }}
-                    ></div>
-                  </div>
-                  <span className="text-slate-400 text-xs">{data.month}</span>
-                </div>
+      <section aria-labelledby="trend-h" className="panel overflow-hidden">
+        <h2 id="trend-h" className="px-5 pt-4 text-base font-semibold">Monthly spend by provider</h2>
+        <div className="overflow-x-auto">
+          <table className="mt-2 w-full min-w-[640px]">
+            <thead className="border-b border-line">
+              <tr>
+                <th className="th pl-5" scope="col">Month</th>
+                <th className="th text-right" scope="col">AWS</th>
+                <th className="th text-right" scope="col">Azure</th>
+                <th className="th text-right" scope="col">Google Cloud</th>
+                <th className="th text-right" scope="col">Total</th>
+                <th className="th w-64 pr-5" scope="col">Composition</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-line">
+              {costData.map((d) => {
+                const total = d.aws + d.azure + d.gcp;
+                return (
+                  <tr key={d.month}>
+                    <th scope="row" className="td pl-5 text-left font-medium">{d.month}</th>
+                    <td className="td text-right">{formatUsd(d.aws)}</td>
+                    <td className="td text-right">{formatUsd(d.azure)}</td>
+                    <td className="td text-right">{formatUsd(d.gcp)}</td>
+                    <td className="td text-right font-medium">{formatUsd(total)}</td>
+                    <td className="td pr-5">
+                      <div
+                        className="flex h-2.5 overflow-hidden rounded-sm bg-raised"
+                        style={{ width: `${(total / maxTotal) * 100}%` }}
+                        role="img"
+                        aria-label={`${d.month}: AWS ${formatUsd(d.aws)}, Azure ${formatUsd(d.azure)}, Google Cloud ${formatUsd(d.gcp)}`}
+                      >
+                        <div className={`bar-fill ${providerColors.aws}`} style={{ width: `${(d.aws / total) * 100}%` }} />
+                        <div className={`bar-fill ${providerColors.azure}`} style={{ width: `${(d.azure / total) * 100}%` }} />
+                        <div className={`bar-fill ${providerColors.gcp}`} style={{ width: `${(d.gcp / total) * 100}%` }} />
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+        <ul className="flex flex-wrap gap-x-5 gap-y-1 border-t border-line px-5 py-3 text-sm text-muted">
+          {([['AWS', 'aws'], ['Azure', 'azure'], ['Google Cloud', 'gcp']] as const).map(([name, key]) => (
+            <li key={key} className="flex items-center gap-2">
+              <span className={`h-2.5 w-2.5 rounded-sm ${providerColors[key]}`} aria-hidden="true" />
+              {name}
+            </li>
+          ))}
+        </ul>
+      </section>
+
+      <section aria-labelledby="util-h" className="panel overflow-hidden">
+        <h2 id="util-h" className="px-5 pt-4 text-base font-semibold">Service utilization and cost</h2>
+        <div className="overflow-x-auto">
+          <table className="mt-2 w-full min-w-[640px]">
+            <thead className="border-b border-line">
+              <tr>
+                <th className="th pl-5" scope="col">Service</th>
+                <th className="th text-right" scope="col">Monthly cost</th>
+                <th className="th w-64" scope="col">Utilization</th>
+                <th className="th pr-5" scope="col">Status</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-line">
+              {utilizationData.map((s) => {
+                const st = utilizationStatus(s.utilization);
+                return (
+                  <tr key={s.service}>
+                    <th scope="row" className="td pl-5 text-left font-medium">{s.service}</th>
+                    <td className="td text-right">{formatUsd(s.cost)}</td>
+                    <td className="td"><Bar value={s.utilization} label={s.service} /></td>
+                    <td className="td pr-5">
+                      <span className={`rounded px-1.5 py-0.5 text-xs font-medium ${st.cls}`}>{st.label}</span>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section aria-labelledby="sav-h" className="panel overflow-hidden">
+        <div className="flex flex-wrap items-baseline justify-between gap-x-4 px-5 pt-4">
+          <h2 id="sav-h" className="text-base font-semibold">Savings by category</h2>
+          <p className="text-sm text-muted">
+            Total <span className="font-semibold text-mint">{formatUsd(savingsData.reduce((a, i) => a + i.amount, 0))}</span> per month
+          </p>
+        </div>
+        <div className="overflow-x-auto">
+          <table className="mt-2 w-full min-w-[560px]">
+            <thead className="border-b border-line">
+              <tr>
+                <th className="th pl-5" scope="col">Category</th>
+                <th className="th text-right" scope="col">Savings per month</th>
+                <th className="th w-64 pr-5" scope="col">Share of total savings</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-line">
+              {savingsData.map((i) => (
+                <tr key={i.category}>
+                  <th scope="row" className="td pl-5 text-left font-medium">{i.category}</th>
+                  <td className="td text-right font-medium text-mint">{formatUsd(i.amount)}</td>
+                  <td className="td pr-5"><Bar value={i.percentage} label={i.category} /></td>
+                </tr>
               ))}
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section aria-labelledby="fc-h" className="panel">
+        <h2 id="fc-h" className="px-5 pt-4 text-base font-semibold">Cost forecast</h2>
+        <dl className="mt-2 grid grid-cols-1 divide-y divide-line border-t border-line sm:grid-cols-3 sm:divide-x sm:divide-y-0">
+          {forecast.map((f) => (
+            <div key={f.label} className="px-5 py-4">
+              <dt className="text-sm text-muted">{f.label}</dt>
+              <dd className="mt-1 text-2xl font-semibold tracking-tight">{f.value}</dd>
+              <dd className="mt-1 text-sm text-mint">{f.change} projected</dd>
             </div>
-            <div className="flex items-center justify-center space-x-6">
-              <div className="flex items-center space-x-2">
-                <div className="w-3 h-3 bg-orange-500 rounded"></div>
-                <span className="text-slate-400 text-sm">AWS</span>
-              </div>
-              <div className="flex items-center space-x-2">
-                <div className="w-3 h-3 bg-blue-500 rounded"></div>
-                <span className="text-slate-400 text-sm">Azure</span>
-              </div>
-              <div className="flex items-center space-x-2">
-                <div className="w-3 h-3 bg-green-500 rounded"></div>
-                <span className="text-slate-400 text-sm">GCP</span>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        {/* Service Utilization */}
-        <div className="bg-slate-800 rounded-xl p-6">
-          <h2 className="text-xl font-semibold text-white mb-4">Service Utilization vs Cost</h2>
-          <div className="space-y-4">
-            {utilizationData.map((service, index) => (
-              <div key={index} className="flex items-center space-x-4">
-                <div className="w-32">
-                  <p className="text-white text-sm font-medium">{service.service}</p>
-                  <p className="text-slate-400 text-xs">${service.cost}/month</p>
-                </div>
-                <div className="flex-1">
-                  <div className="flex items-center justify-between mb-1">
-                    <span className="text-slate-400 text-xs">Utilization</span>
-                    <span className="text-white text-xs">{service.utilization}%</span>
-                  </div>
-                  <div className="w-full bg-slate-700 rounded-full h-2">
-                    <div
-                      className={`h-2 rounded-full ${
-                        service.utilization >= 80 ? 'bg-green-400' :
-                        service.utilization >= 50 ? 'bg-yellow-400' : 'bg-red-400'
-                      }`}
-                      style={{ width: `${service.utilization}%` }}
-                    ></div>
-                  </div>
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
-      </div>
-
-      {/* Savings Breakdown */}
-      <div className="bg-slate-800 rounded-xl p-6 mb-8">
-        <h2 className="text-xl font-semibold text-white mb-4">Savings Breakdown</h2>
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
-          <div className="space-y-4">
-            {savingsData.map((item, index) => (
-              <div key={index} className="flex items-center justify-between p-4 bg-slate-700 rounded-lg">
-                <div>
-                  <p className="text-white font-medium">{item.category}</p>
-                  <p className="text-slate-400 text-sm">{item.percentage}% of total savings</p>
-                </div>
-                <div className="text-right">
-                  <p className="text-green-400 font-bold">${item.amount}</p>
-                  <p className="text-slate-400 text-sm">per month</p>
-                </div>
-              </div>
-            ))}
-          </div>
-          <div className="flex items-center justify-center">
-            <div className="relative w-48 h-48">
-              <svg className="w-full h-full transform -rotate-90" viewBox="0 0 100 100">
-                {savingsData.map((item, index) => {
-                  const startAngle = savingsData.slice(0, index).reduce((sum, prev) => sum + (prev.percentage / 100) * 360, 0);
-                  const endAngle = startAngle + (item.percentage / 100) * 360;
-                  const largeArcFlag = item.percentage > 50 ? 1 : 0;
-                  
-                  const x1 = 50 + 40 * Math.cos((startAngle * Math.PI) / 180);
-                  const y1 = 50 + 40 * Math.sin((startAngle * Math.PI) / 180);
-                  const x2 = 50 + 40 * Math.cos((endAngle * Math.PI) / 180);
-                  const y2 = 50 + 40 * Math.sin((endAngle * Math.PI) / 180);
-
-                  const colors = ['#F59E0B', '#3B82F6', '#10B981', '#8B5CF6'];
-                  
-                  return (
-                    <path
-                      key={index}
-                      d={`M 50 50 L ${x1} ${y1} A 40 40 0 ${largeArcFlag} 1 ${x2} ${y2} Z`}
-                      fill={colors[index]}
-                      className="hover:opacity-80 transition-opacity"
-                    />
-                  );
-                })}
-              </svg>
-              <div className="absolute inset-0 flex items-center justify-center">
-                <div className="text-center">
-                  <p className="text-2xl font-bold text-green-400">$8,960</p>
-                  <p className="text-slate-400 text-sm">Monthly</p>
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {/* Forecast */}
-      <div className="bg-slate-800 rounded-xl p-6">
-        <h2 className="text-xl font-semibold text-white mb-4">Cost Forecast</h2>
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-          <div className="text-center p-4">
-            <p className="text-slate-400 text-sm mb-2">Next 30 Days</p>
-            <p className="text-2xl font-bold text-white">$22,350</p>
-            <p className="text-green-400 text-sm">-6.3% projected savings</p>
-          </div>
-          <div className="text-center p-4">
-            <p className="text-slate-400 text-sm mb-2">Next 90 Days</p>
-            <p className="text-2xl font-bold text-white">$65,200</p>
-            <p className="text-green-400 text-sm">-8.1% projected savings</p>
-          </div>
-          <div className="text-center p-4">
-            <p className="text-slate-400 text-sm mb-2">Annual Projection</p>
-            <p className="text-2xl font-bold text-white">$258,400</p>
-            <p className="text-green-400 text-sm">-11.2% projected savings</p>
-          </div>
-        </div>
-      </div>
-      </div>
+          ))}
+        </dl>
+      </section>
     </div>
   );
 };

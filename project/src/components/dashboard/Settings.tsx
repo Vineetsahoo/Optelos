@@ -1,19 +1,24 @@
 import React, { useState } from 'react';
-import { Settings as SettingsIcon, Cloud, Shield, Bell, Database, Key } from 'lucide-react';
+import { PageHeader } from '../ui/PageHeader';
 
 // shortcut: these actions have no backend endpoint (or credentials form) yet; enable them once main.py implements them
 const COMING_SOON = 'Coming soon: not connected to the backend yet';
 
+const NOT_CONNECTED_NOTE = 'These controls are not connected to the backend yet, so changes are not saved.';
+
+const badge = 'rounded px-1.5 py-0.5 text-xs font-medium';
+
 export const Settings: React.FC = () => {
   const [activeTab, setActiveTab] = useState('providers');
   const tabs = [
-    { id: 'providers', name: 'Cloud Providers', icon: Cloud },
-    { id: 'security', name: 'Security', icon: Shield },
-    { id: 'notifications', name: 'Notifications', icon: Bell },
-    { id: 'database', name: 'Database', icon: Database },
-    { id: 'api', name: 'API Keys', icon: Key }
+    { id: 'providers', name: 'Cloud providers' },
+    { id: 'security', name: 'Security' },
+    { id: 'notifications', name: 'Notifications' },
+    { id: 'database', name: 'Database' },
+    { id: 'api', name: 'API keys' }
   ];
 
+  // shortcut: sample connection data, not from the backend
   const cloudProviders = [
     { name: 'AWS', connected: true, regions: 3, resources: 647, lastSync: '2 minutes ago' },
     { name: 'Azure', connected: true, regions: 2, resources: 389, lastSync: '5 minutes ago' },
@@ -21,232 +26,185 @@ export const Settings: React.FC = () => {
     { name: 'Digital Ocean', connected: false, regions: 0, resources: 0, lastSync: 'Never' }
   ];
 
+  const notificationOptions = ['Cost alerts', 'Optimization recommendations', 'Security alerts'];
+
+  const inputClass = 'w-full max-w-md rounded-md border border-line bg-surface px-3 py-2 text-sm text-fg placeholder:text-muted';
+
   return (
-    <div className="space-y-8">
-      {/* Header */}
-      <div className="bg-white/80 dark:bg-slate-800/80 backdrop-blur-lg rounded-3xl p-8 border border-slate-200/50 dark:border-slate-700/50 shadow-xl">
-        <div className="flex items-center justify-between">
-          <div>
-            <div className="flex items-center space-x-4 mb-4">
-              <div className="w-16 h-16 bg-gradient-to-br from-slate-600 to-gray-700 rounded-3xl flex items-center justify-center shadow-lg">
-                <SettingsIcon className="w-8 h-8 text-white" />
-              </div>
-              <div>
-                <h1 className="text-4xl font-bold bg-gradient-to-r from-slate-800 via-gray-600 to-slate-700 dark:from-white dark:via-gray-300 dark:to-slate-300 bg-clip-text text-transparent">
-                  Settings
-                </h1>
-                <p className="text-lg text-slate-600 dark:text-slate-300 mt-2">
-                  Configure your cloud optimization platform
-                </p>
-              </div>
-            </div>
-          </div>
-          <div className="hidden lg:block">
-            <div className="w-24 h-24 bg-gradient-to-br from-slate-600 to-gray-700 rounded-3xl flex items-center justify-center shadow-lg">
-              <Shield className="w-12 h-12 text-white" />
-            </div>
-          </div>
-        </div>
+    <div className="space-y-6">
+      <PageHeader title="Settings" description="Provider connections, security, notifications and access for this workspace." />
+
+      <div role="tablist" aria-label="Settings sections" className="-mt-2 flex gap-1 overflow-x-auto border-b border-line">
+        {tabs.map(tab => (
+          <button
+            key={tab.id}
+            role="tab"
+            id={`tab-${tab.id}`}
+            aria-selected={activeTab === tab.id}
+            aria-controls={`panel-${tab.id}`}
+            onClick={() => setActiveTab(tab.id)}
+            className={`-mb-px whitespace-nowrap border-b-2 px-3 py-2.5 text-sm font-medium ${
+              activeTab === tab.id
+                ? 'border-ember text-fg'
+                : 'border-transparent text-muted hover:text-fg'
+            }`}
+          >
+            {tab.name}
+          </button>
+        ))}
       </div>
 
-      {/* Navigation Tabs */}
-      <div className="bg-white/60 dark:bg-slate-800/60 backdrop-blur-lg rounded-3xl p-2 border border-slate-200/50 dark:border-slate-700/50 shadow-lg">
-        <div className="flex space-x-2 overflow-x-auto">
-          {tabs.map(tab => {
-            const Icon = tab.icon;
-            return (
-              <button
-                key={tab.id}
-                onClick={() => setActiveTab(tab.id)}
-                className={`flex items-center space-x-3 px-6 py-4 rounded-2xl transition-all duration-300 whitespace-nowrap ${
-                  activeTab === tab.id
-                    ? 'bg-gradient-to-r from-blue-600 to-purple-600 text-white shadow-lg transform scale-105'
-                    : 'text-slate-600 dark:text-slate-300 hover:text-slate-800 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-700/50'
-                }`}
-              >
-                <Icon className="w-5 h-5" />
-                <span className="font-medium">{tab.name}</span>
-              </button>
-            );
-          })}
-        </div>
-      </div>
-
-      {/* Cloud Providers Tab */}
       {activeTab === 'providers' && (
-        <div className="bg-white/80 dark:bg-slate-800/80 backdrop-blur-lg rounded-3xl p-8 border border-slate-200/50 dark:border-slate-700/50 shadow-lg">
-          <h2 className="text-2xl font-bold text-slate-800 dark:text-white mb-6 flex items-center gap-3">
-            <div className="w-8 h-8 bg-gradient-to-br from-blue-500 to-cyan-500 rounded-xl flex items-center justify-center">
-              <Cloud className="w-4 h-4 text-white" />
-            </div>
-            Cloud Provider Connections
-          </h2>
-          <div className="space-y-4">
-            {cloudProviders.map((provider, index) => (
-              <div key={index} className="flex items-center justify-between p-6 bg-slate-50 dark:bg-slate-700/50 rounded-2xl border border-slate-200/50 dark:border-slate-600/50">
-                <div className="flex items-center space-x-4">
-                  <div className={`w-4 h-4 rounded-full ${
-                    provider.connected ? 'bg-emerald-500 shadow-lg shadow-emerald-500/50' : 'bg-red-500 shadow-lg shadow-red-500/50'
-                  }`}></div>
-                  <div>
-                    <h3 className="font-bold text-slate-800 dark:text-white text-lg">{provider.name}</h3>
-                    <p className="text-slate-600 dark:text-slate-400">
-                      {provider.connected 
-                        ? `${provider.regions} regions • ${provider.resources} resources`
-                        : 'Not connected'
-                      }
-                    </p>
-                  </div>
-                </div>
-                <div className="text-right">
-                  <p className="text-sm text-slate-500 dark:text-slate-400 mb-2">Last sync: {provider.lastSync}</p>
-                  <button 
-                    disabled
-                    title={COMING_SOON}
-                    className={`flex items-center space-x-2 px-6 py-2 rounded-xl font-semibold transition-all duration-300 disabled:opacity-50 disabled:cursor-not-allowed ${
-                      provider.connected
-                        ? 'bg-gradient-to-r from-emerald-600 to-green-600 text-white hover:from-emerald-700 hover:to-green-700 shadow-lg'
-                        : 'bg-gradient-to-r from-blue-600 to-purple-600 text-white hover:from-blue-700 hover:to-purple-700 shadow-lg'
-                    }`}
-                  >
-                    <span>{provider.connected ? 'Configure' : 'Connect'}</span>
-                  </button>
-                </div>
-              </div>
-            ))}
+        <section role="tabpanel" id="panel-providers" aria-labelledby="tab-providers" className="panel">
+          <div className="px-5 py-4">
+            <h2 className="text-base font-semibold">Cloud provider connections</h2>
+            <p className="mt-1 text-sm text-muted">Connect and configure buttons are not connected to the backend yet. Figures shown are sample data.</p>
           </div>
-        </div>
+          <div className="overflow-x-auto border-t border-line">
+            <table className="w-full min-w-[640px]">
+              <thead className="border-b border-line">
+                <tr>
+                  <th scope="col" className="th pl-5">Provider</th>
+                  <th scope="col" className="th">Status</th>
+                  <th scope="col" className="th text-right">Regions</th>
+                  <th scope="col" className="th text-right">Resources</th>
+                  <th scope="col" className="th">Last sync</th>
+                  <th scope="col" className="th pr-5"><span className="sr-only">Action</span></th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-line">
+                {cloudProviders.map((provider) => (
+                  <tr key={provider.name}>
+                    <th scope="row" className="td pl-5 text-left font-medium">{provider.name}</th>
+                    <td className="td">
+                      <span className={`${badge} ${provider.connected ? 'bg-mint/10 text-mint' : 'bg-risk/15 text-risk'}`}>
+                        {provider.connected ? 'Connected' : 'Not connected'}
+                      </span>
+                    </td>
+                    <td className="td text-right">{provider.connected ? provider.regions : '–'}</td>
+                    <td className="td text-right">{provider.connected ? provider.resources.toLocaleString() : '–'}</td>
+                    <td className="td text-muted">{provider.lastSync}</td>
+                    <td className="td pr-5 text-right">
+                      <button
+                        disabled
+                        title={COMING_SOON}
+                        className={`btn ${provider.connected ? 'btn-quiet' : 'btn-primary'}`}
+                      >
+                        {provider.connected ? 'Configure' : 'Connect'}
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
       )}
 
-      {/* Security Tab */}
       {activeTab === 'security' && (
-        <div className="bg-white/80 dark:bg-slate-800/80 backdrop-blur-lg rounded-3xl p-8 border border-slate-200/50 dark:border-slate-700/50 shadow-lg">
-          <h2 className="text-2xl font-bold text-slate-800 dark:text-white mb-6 flex items-center gap-3">
-            <div className="w-8 h-8 bg-gradient-to-br from-red-500 to-pink-500 rounded-xl flex items-center justify-center">
-              <Shield className="w-4 h-4 text-white" />
-            </div>
-            Security Settings
-          </h2>
-          <div className="space-y-4">
-            <div className="flex items-center justify-between p-6 bg-slate-50 dark:bg-slate-700/50 rounded-xl">
-              <div>
-                <h3 className="font-semibold text-slate-800 dark:text-white">Two-Factor Authentication</h3>
-                <p className="text-slate-600 dark:text-slate-400 text-sm">Add an extra layer of security to your account</p>
-              </div>
-              <button 
-                disabled
-                title={COMING_SOON}
-                className="flex items-center space-x-2 bg-gradient-to-r from-blue-600 to-purple-600 text-white px-6 py-2 rounded-xl font-medium shadow-lg disabled:opacity-50 disabled:cursor-not-allowed"
-              >
-                <span>Enable</span>
-              </button>
-            </div>
-            <div className="flex items-center justify-between p-6 bg-slate-50 dark:bg-slate-700/50 rounded-xl">
-              <div>
-                <h3 className="font-semibold text-slate-800 dark:text-white">API Rate Limiting</h3>
-                <p className="text-slate-600 dark:text-slate-400 text-sm">Control API access frequency</p>
-              </div>
-              <span className="bg-emerald-600 text-white px-6 py-2 rounded-xl font-medium">
-                Enabled
-              </span>
-            </div>
+        <section role="tabpanel" id="panel-security" aria-labelledby="tab-security" className="panel">
+          <div className="px-5 py-4">
+            <h2 className="text-base font-semibold">Security</h2>
           </div>
-        </div>
+          <ul className="divide-y divide-line border-t border-line">
+            <li className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 px-5 py-4">
+              <div>
+                <h3 className="text-sm font-medium">Two-factor authentication</h3>
+                <p className="text-sm text-muted">Add an extra layer of security to your account.</p>
+              </div>
+              <button disabled title={COMING_SOON} className="btn btn-primary">Enable</button>
+            </li>
+            <li className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 px-5 py-4">
+              <div>
+                <h3 className="text-sm font-medium">API rate limiting</h3>
+                <p className="text-sm text-muted">Control API access frequency.</p>
+              </div>
+              <span className={`${badge} bg-mint/10 text-mint`}>Enabled</span>
+            </li>
+          </ul>
+          <p className="border-t border-line px-5 py-3 text-sm text-muted">Enable is not connected to the backend yet.</p>
+        </section>
       )}
 
-      {/* Notifications Tab */}
       {activeTab === 'notifications' && (
-        <div className="bg-white/80 dark:bg-slate-800/80 backdrop-blur-lg rounded-3xl p-8 border border-slate-200/50 dark:border-slate-700/50 shadow-lg">
-          <h2 className="text-2xl font-bold text-slate-800 dark:text-white mb-6 flex items-center gap-3">
-            <div className="w-8 h-8 bg-gradient-to-br from-yellow-500 to-orange-500 rounded-xl flex items-center justify-center">
-              <Bell className="w-4 h-4 text-white" />
-            </div>
-            Notification Preferences
-          </h2>
-          <div className="space-y-4">
-            <div className="flex items-center justify-between p-6 bg-slate-50 dark:bg-slate-700/50 rounded-xl">
-              <span className="font-medium text-slate-800 dark:text-white">Cost Alerts</span>
-              <input type="checkbox" className="w-5 h-5 text-blue-600 rounded" defaultChecked />
-            </div>
-            <div className="flex items-center justify-between p-6 bg-slate-50 dark:bg-slate-700/50 rounded-xl">
-              <span className="font-medium text-slate-800 dark:text-white">Optimization Recommendations</span>
-              <input type="checkbox" className="w-5 h-5 text-blue-600 rounded" defaultChecked />
-            </div>
-            <div className="flex items-center justify-between p-6 bg-slate-50 dark:bg-slate-700/50 rounded-xl">
-              <span className="font-medium text-slate-800 dark:text-white">Security Alerts</span>
-              <input type="checkbox" className="w-5 h-5 text-blue-600 rounded" defaultChecked />
-            </div>
+        <section role="tabpanel" id="panel-notifications" aria-labelledby="tab-notifications" className="panel">
+          <div className="px-5 py-4">
+            <h2 className="text-base font-semibold">Notification preferences</h2>
           </div>
-        </div>
+          <ul className="divide-y divide-line border-t border-line">
+            {notificationOptions.map((label) => (
+              <li key={label}>
+                <label className="flex cursor-pointer items-center justify-between gap-4 px-5 py-4 text-sm font-medium">
+                  {label}
+                  <input type="checkbox" className="h-4 w-4 rounded border-line accent-brand" defaultChecked />
+                </label>
+              </li>
+            ))}
+          </ul>
+          <p className="border-t border-line px-5 py-3 text-sm text-muted">{NOT_CONNECTED_NOTE}</p>
+        </section>
       )}
 
-      {/* Database Tab */}
       {activeTab === 'database' && (
-        <div className="bg-white/80 dark:bg-slate-800/80 backdrop-blur-lg rounded-3xl p-8 border border-slate-200/50 dark:border-slate-700/50 shadow-lg">
-          <h2 className="text-2xl font-bold text-slate-800 dark:text-white mb-6 flex items-center gap-3">
-            <div className="w-8 h-8 bg-gradient-to-br from-green-500 to-emerald-500 rounded-xl flex items-center justify-center">
-              <Database className="w-4 h-4 text-white" />
-            </div>
-            Database Configuration
-          </h2>
-          <div className="space-y-4">
-            <div className="p-6 bg-slate-50 dark:bg-slate-700/50 rounded-xl">
-              <label className="block font-medium text-slate-800 dark:text-white mb-2">Connection String</label>
+        <section role="tabpanel" id="panel-database" aria-labelledby="tab-database" className="panel">
+          <div className="px-5 py-4">
+            <h2 className="text-base font-semibold">Database configuration</h2>
+          </div>
+          <div className="space-y-5 border-t border-line px-5 py-4">
+            <div>
+              <label htmlFor="db-conn" className="mb-1.5 block text-sm font-medium">Connection string</label>
               <input
+                id="db-conn"
                 type="text"
-                className="w-full p-3 border border-slate-200 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-700 text-slate-800 dark:text-white"
+                className={`${inputClass} font-mono`}
                 placeholder="postgresql://user:pass@host:port/db"
               />
             </div>
-            <div className="p-6 bg-slate-50 dark:bg-slate-700/50 rounded-xl">
-              <label className="block font-medium text-slate-800 dark:text-white mb-2">Backup Frequency</label>
-              <select className="w-full p-3 border border-slate-200 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-700 text-slate-800 dark:text-white">
+            <div>
+              <label htmlFor="db-backup" className="mb-1.5 block text-sm font-medium">Backup frequency</label>
+              <select id="db-backup" className={inputClass}>
                 <option>Daily</option>
                 <option>Weekly</option>
                 <option>Monthly</option>
               </select>
             </div>
           </div>
-        </div>
+          <p className="border-t border-line px-5 py-3 text-sm text-muted">{NOT_CONNECTED_NOTE}</p>
+        </section>
       )}
 
-      {/* API Keys Tab */}
       {activeTab === 'api' && (
-        <div className="bg-white/80 dark:bg-slate-800/80 backdrop-blur-lg rounded-3xl p-8 border border-slate-200/50 dark:border-slate-700/50 shadow-lg">
-          <h2 className="text-2xl font-bold text-slate-800 dark:text-white mb-6 flex items-center gap-3">
-            <div className="w-8 h-8 bg-gradient-to-br from-purple-500 to-indigo-500 rounded-xl flex items-center justify-center">
-              <Key className="w-4 h-4 text-white" />
-            </div>
-            API Keys Management
-          </h2>
-          <div className="space-y-4">
-            <div className="p-6 bg-slate-50 dark:bg-slate-700/50 rounded-xl border border-slate-200/50 dark:border-slate-600/50">
-              <div className="flex items-center justify-between mb-4">
-                <h3 className="font-semibold text-slate-800 dark:text-white">Production API Key</h3>
-                <span className="px-3 py-1 bg-emerald-100 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-300 rounded-full text-sm font-medium">Active</span>
-              </div>
-              <p className="font-mono text-sm text-slate-600 dark:text-slate-400 bg-white dark:bg-slate-800 p-3 rounded-lg mb-4">
-                sk-xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
-              </p>
-              <div className="flex space-x-2">
-                <button 
-                  disabled
-                  title={COMING_SOON}
-                  className="flex items-center space-x-2 bg-gradient-to-r from-blue-600 to-purple-600 text-white px-4 py-2 rounded-lg font-medium disabled:opacity-50 disabled:cursor-not-allowed"
-                >
-                  <span>Regenerate</span>
-                </button>
-                <button 
-                  disabled
-                  title={COMING_SOON}
-                  className="flex items-center space-x-2 bg-red-600 text-white px-4 py-2 rounded-lg font-medium disabled:opacity-50 disabled:cursor-not-allowed"
-                >
-                  <span>Revoke</span>
-                </button>
-              </div>
-            </div>
+        <section role="tabpanel" id="panel-api" aria-labelledby="tab-api" className="panel">
+          <div className="px-5 py-4">
+            <h2 className="text-base font-semibold">API keys</h2>
           </div>
-        </div>
+          <div className="overflow-x-auto border-t border-line">
+            <table className="w-full min-w-[640px]">
+              <thead className="border-b border-line">
+                <tr>
+                  <th scope="col" className="th pl-5">Name</th>
+                  <th scope="col" className="th">Key</th>
+                  <th scope="col" className="th">Status</th>
+                  <th scope="col" className="th pr-5"><span className="sr-only">Actions</span></th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <th scope="row" className="td pl-5 text-left font-medium">Production API key</th>
+                  <td className="td font-mono text-muted">sk-xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx</td>
+                  <td className="td"><span className={`${badge} bg-mint/10 text-mint`}>Active</span></td>
+                  <td className="td pr-5">
+                    <div className="flex justify-end gap-2">
+                      <button disabled title={COMING_SOON} className="btn btn-quiet">Regenerate</button>
+                      <button disabled title={COMING_SOON} className="btn btn-quiet text-risk">Revoke</button>
+                    </div>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <p className="border-t border-line px-5 py-3 text-sm text-muted">Regenerate and revoke are not connected to the backend yet.</p>
+        </section>
       )}
     </div>
   );

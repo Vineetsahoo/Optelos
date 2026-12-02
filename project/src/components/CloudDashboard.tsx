@@ -10,37 +10,18 @@ import { Settings } from './dashboard/Settings';
 
 interface CloudDashboardProps {
   activeSection: string;
+  onSectionChange: (section: string) => void;
 }
 
-export const CloudDashboard: React.FC<CloudDashboardProps> = ({ activeSection }) => {
-  const renderContent = () => {
-    switch (activeSection) {
-      case 'dashboard':
-        return <Overview />;
-      case 'inventory':
-        return <CloudInventory />;
-      case 'recommendations':
-        return <AIRecommendations />;
-      case 'optimizations':
-        return <Optimizations />;
-      case 'monitoring':
-        return <Monitoring />;
-      case 'analytics':
-        return <Analytics />;
-      case 'playbooks':
-        return <Playbooks />;
-      case 'settings':
-        return <Settings />;
-      default:
-        return <Overview />;
-    }
-  };
-
-  return (
-    <div className="h-screen overflow-y-auto bg-gradient-to-br from-slate-50 via-blue-50 to-indigo-100 dark:from-slate-900 dark:via-slate-800 dark:to-slate-900">
-      <div className="min-h-full p-6">
-        {renderContent()}
-      </div>
-    </div>
-  );
+export const CloudDashboard: React.FC<CloudDashboardProps> = ({ activeSection, onSectionChange }) => {
+  switch (activeSection) {
+    case 'inventory': return <CloudInventory />;
+    case 'recommendations': return <AIRecommendations />;
+    case 'optimizations': return <Optimizations />;
+    case 'monitoring': return <Monitoring />;
+    case 'analytics': return <Analytics />;
+    case 'playbooks': return <Playbooks />;
+    case 'settings': return <Settings />;
+    default: return <Overview onNavigate={onSectionChange} />;
+  }
 };

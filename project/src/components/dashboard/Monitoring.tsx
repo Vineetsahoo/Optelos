@@ -1,37 +1,71 @@
 import React from 'react';
-import { Monitor, TrendingUp, TrendingDown, Activity } from 'lucide-react';
+import { TrendingUp, TrendingDown } from 'lucide-react';
+import { PageHeader } from '../ui/PageHeader';
 
 // shortcut: these sample alerts are static and have no backend action yet
 const COMING_SOON = 'Coming soon: not connected to the backend yet';
 
+const alertBadge: Record<string, { label: string; cls: string }> = {
+  warning: { label: 'Warning', cls: 'bg-warn/15 text-warn' },
+  info: { label: 'Info', cls: 'bg-ember/10 text-ember' },
+  success: { label: 'Resolved', cls: 'bg-mint/10 text-mint' },
+};
+
+const MiniChart: React.FC<{ data: number[] }> = ({ data }) => {
+  const max = Math.max(...data);
+  const min = Math.min(...data);
+  const range = max - min || 1;
+  const points = data
+    .map((value, index) => `${(index / (data.length - 1)) * 100},${48 - ((value - min) / range) * 44}`)
+    .join(' ');
+  return (
+    <svg className="h-10 w-24 shrink-0" viewBox="0 0 100 50" preserveAspectRatio="none" aria-hidden="true">
+      <polyline points={points} stroke="#22384F" strokeWidth="2" fill="none" vectorEffect="non-scaling-stroke" />
+    </svg>
+  );
+};
+
+const Bar: React.FC<{ value: number }> = ({ value }) => (
+  <div className="flex items-center gap-3">
+    <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-white/10" role="img" aria-label={`${value}%`}>
+      <div className="bar-fill h-full rounded-full bg-ember" style={{ width: `${value}%` }} />
+    </div>
+    <span className="w-9 text-right text-sm">{value}%</span>
+  </div>
+);
+
 export const Monitoring: React.FC = () => {
   const metrics = [
     {
-      title: 'Cost Trend (30 days)',
+      title: 'Cost trend (30 days)',
       value: '$23,847',
       change: '-12.3%',
       trend: 'down',
+      good: true,
       data: [28000, 27500, 26800, 25900, 25200, 24800, 24200, 23847]
     },
     {
-      title: 'Resource Utilization',
+      title: 'Resource utilization',
       value: '67%',
       change: '+4.2%',
       trend: 'up',
+      good: true,
       data: [65, 63, 68, 70, 72, 69, 66, 67]
     },
     {
-      title: 'Optimization Score',
+      title: 'Optimization score',
       value: '87',
       change: '+5.1%',
       trend: 'up',
+      good: true,
       data: [82, 83, 85, 84, 86, 87, 86, 87]
     },
     {
-      title: 'Monthly Savings',
+      title: 'Monthly savings',
       value: '$8,923',
       change: '+15.7%',
       trend: 'up',
+      good: true,
       data: [7200, 7800, 8100, 8400, 8600, 8750, 8850, 8923]
     }
   ];
@@ -42,21 +76,21 @@ export const Monitoring: React.FC = () => {
       type: 'warning',
       message: 'EC2 instance i-0x8f9a2b1c showing high costs with low utilization',
       timestamp: '2 minutes ago',
-      action: 'Review Recommendation'
+      action: 'Review recommendation'
     },
     {
       id: 2,
       type: 'info',
       message: 'New optimization opportunity detected: Azure VM rightsizing',
       timestamp: '15 minutes ago',
-      action: 'View Details'
+      action: 'View details'
     },
     {
       id: 3,
       type: 'success',
       message: 'Successfully applied optimization to 12 development instances',
       timestamp: '1 hour ago',
-      action: 'View Report'
+      action: 'View report'
     }
   ];
 
@@ -87,241 +121,99 @@ export const Monitoring: React.FC = () => {
     }
   ];
 
-  const MiniChart: React.FC<{ data: number[]; color: string }> = ({ data, color }) => {
-    const max = Math.max(...data);
-    const min = Math.min(...data);
-    const range = max - min;
-    
-    return (
-      <div className="w-24 h-12 relative">
-        <svg className="w-full h-full" viewBox="0 0 100 50">
-          <polyline
-            points={data
-              .map((value, index) => {
-                const x = (index / (data.length - 1)) * 100;
-                const y = 50 - ((value - min) / range) * 40;
-                return `${x},${y}`;
-              })
-              .join(' ')}
-            stroke={color}
-            strokeWidth="2"
-            fill="none"
-            className="drop-shadow-sm"
-          />
-        </svg>
-      </div>
-    );
-  };
+
+  const performance = [
+    { label: 'Optimization score', note: 'Overall efficiency rating', value: 87 },
+    { label: 'Avg. utilization', note: 'Resource usage efficiency', value: 67 },
+    { label: 'AI confidence', note: 'Recommendation accuracy', value: 92 },
+  ];
 
   return (
-    <div className="space-y-8">
-      <div className="bg-white/80 dark:bg-slate-800/80 backdrop-blur-lg rounded-3xl p-8 border border-slate-200/50 dark:border-slate-700/50 shadow-xl">
-        <div className="flex items-center justify-between">
-          <div>
-            <div className="flex items-center space-x-4 mb-4">
-              <div className="w-16 h-16 bg-gradient-to-br from-blue-500 to-cyan-600 rounded-3xl flex items-center justify-center shadow-lg">
-                <Monitor className="w-8 h-8 text-white" />
-              </div>
-              <div>
-                <h1 className="text-4xl font-bold bg-gradient-to-r from-slate-800 via-blue-600 to-cyan-600 dark:from-white dark:via-blue-300 dark:to-cyan-300 bg-clip-text text-transparent">
-                  Continuous Monitoring
-                </h1>
-                <p className="text-lg text-slate-600 dark:text-slate-300 mt-2">
-                  Real-time insights into your cloud cost optimization progress
-                </p>
-              </div>
-            </div>
-          </div>
-          <div className="hidden lg:block">
-            <div className="w-24 h-24 bg-gradient-to-br from-blue-500 to-cyan-600 rounded-3xl flex items-center justify-center shadow-lg">
-              <Activity className="w-12 h-12 text-white" />
-            </div>
-          </div>
-        </div>
-      </div>
+    <div className="space-y-6">
+      <PageHeader title="Monitoring" description="Cost, utilization and optimization progress over time.">
+        <span className="text-sm text-muted">Figures, alerts and activity are sample data</span>
+      </PageHeader>
 
-      {/* Key Metrics */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
-        {metrics.map((metric, index) => (
-          <div key={index} className="bg-slate-800 rounded-xl p-6">
-            <div className="flex items-center justify-between mb-4">
-              <div>
-                <p className="text-slate-400 text-sm">{metric.title}</p>
-                <p className="text-2xl font-bold text-white">{metric.value}</p>
-              </div>
-              <MiniChart 
-                data={metric.data} 
-                color={metric.trend === 'up' ? '#10B981' : '#3B82F6'} 
-              />
+      <dl className="panel grid grid-cols-1 divide-y divide-line sm:grid-cols-2 sm:divide-y-0 sm:[&>div:nth-child(n+3)]:border-t sm:[&>div:nth-child(even)]:border-l lg:grid-cols-4 lg:[&>div]:border-t-0 lg:[&>div:nth-child(n+2)]:border-l">
+        {metrics.map((metric) => (
+          <div key={metric.title} className="border-line px-5 py-4">
+            <dt className="text-sm text-muted">{metric.title}</dt>
+            <div className="mt-1 flex items-center justify-between gap-3">
+              <dd className="text-3xl font-semibold tracking-tight">{metric.value}</dd>
+              <MiniChart data={metric.data} />
             </div>
-            <div className="flex items-center space-x-2">
-              {metric.trend === 'up' ? (
-                <TrendingUp className="w-4 h-4 text-green-400" />
-              ) : (
-                <TrendingDown className="w-4 h-4 text-green-400" />
-              )}
-              <span className={`text-sm font-medium ${metric.trend === 'up' ? 'text-green-400' : 'text-green-400'}`}>
-                {metric.change}
-              </span>
-              <span className="text-slate-400 text-sm">vs last month</span>
-            </div>
+            <dd className="mt-1 flex items-center gap-1.5 text-sm text-mint">
+              {metric.trend === 'up' ? <TrendingUp className="h-4 w-4" aria-hidden="true" /> : <TrendingDown className="h-4 w-4" aria-hidden="true" />}
+              {metric.change} <span className="text-muted">vs last month</span>
+            </dd>
           </div>
         ))}
-      </div>
+      </dl>
 
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
-        {/* Alerts */}
-        <div className="bg-slate-800 rounded-xl p-6">
-          <h2 className="text-xl font-semibold text-white mb-4">Smart Alerts</h2>
-          <div className="space-y-4">
-            {alerts.map(alert => (
-              <div key={alert.id} className="flex items-start space-x-4 p-4 bg-slate-700 rounded-lg">
-                <div className={`w-2 h-2 rounded-full mt-2 ${
-                  alert.type === 'warning' ? 'bg-yellow-400' :
-                  alert.type === 'info' ? 'bg-blue-400' : 'bg-green-400'
-                }`}></div>
-                <div className="flex-1">
-                  <p className="text-white text-sm">{alert.message}</p>
-                  <div className="flex items-center justify-between mt-2">
-                    <span className="text-slate-400 text-xs">{alert.timestamp}</span>
-                    <button 
-                      disabled
-                      title={COMING_SOON}
-                      className="flex items-center space-x-1 text-blue-400 text-xs hover:text-blue-300 disabled:opacity-50 disabled:cursor-not-allowed"
-                    >
-                      <span>{alert.action}</span>
-                    </button>
-                  </div>
-                </div>
-              </div>
-            ))}
-          </div>
+      <section aria-labelledby="alerts-h" className="panel">
+        <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1 px-5 py-4">
+          <h2 id="alerts-h" className="text-base font-semibold">Alerts</h2>
+          <p className="text-sm text-muted">Alert actions are not connected yet.</p>
         </div>
-
-        {/* Recent Activity */}
-        <div className="bg-slate-800 rounded-xl p-6">
-          <h2 className="text-xl font-semibold text-white mb-4">Recent Activity</h2>
-          <div className="space-y-4">
-            {recentActivity.map(activity => (
-              <div key={activity.id} className="flex items-center space-x-4 p-4 bg-slate-700 rounded-lg">
-                <div className="w-10 h-10 bg-blue-600 rounded-lg flex items-center justify-center">
-                  <Activity className="w-5 h-5 text-white" />
+        <ul className="divide-y divide-line border-t border-line">
+          {alerts.map((alert) => {
+            const badge = alertBadge[alert.type];
+            return (
+              <li key={alert.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 px-5 py-3">
+                <span className={`w-[4.5rem] rounded px-1.5 py-0.5 text-center text-xs font-medium ${badge.cls}`}>{badge.label}</span>
+                <div className="min-w-0 flex-1 basis-64">
+                  <p className="text-sm">{alert.message}</p>
+                  <p className="text-sm text-muted">{alert.timestamp}</p>
                 </div>
-                <div className="flex-1">
-                  <div className="flex items-center justify-between">
-                    <p className="text-white text-sm font-medium">{activity.action}</p>
-                    <span className="text-green-400 text-sm font-medium">{activity.savings}</span>
-                  </div>
-                  <p className="text-slate-400 text-xs">{activity.target}</p>
-                  <div className="flex items-center justify-between mt-1">
-                    <span className="text-slate-500 text-xs">by {activity.user}</span>
-                    <span className="text-slate-500 text-xs">{activity.timestamp}</span>
-                  </div>
-                </div>
-              </div>
-            ))}
-          </div>
+                <button disabled title={COMING_SOON} className="btn btn-quiet">{alert.action}</button>
+              </li>
+            );
+          })}
+        </ul>
+      </section>
+
+      <section aria-labelledby="activity-h" className="panel overflow-hidden">
+        <h2 id="activity-h" className="px-5 pt-4 text-base font-semibold">Recent activity</h2>
+        <div className="overflow-x-auto">
+          <table className="mt-2 w-full min-w-[640px]">
+            <thead className="border-b border-line">
+              <tr>
+                <th className="th pl-5" scope="col">Action</th>
+                <th className="th" scope="col">Target</th>
+                <th className="th" scope="col">By</th>
+                <th className="th" scope="col">When</th>
+                <th className="th pr-5 text-right" scope="col">Savings</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-line">
+              {recentActivity.map((activity) => (
+                <tr key={activity.id}>
+                  <th scope="row" className="td pl-5 text-left font-medium">{activity.action}</th>
+                  <td className="td">{activity.target}</td>
+                  <td className="td">{activity.user}</td>
+                  <td className="td text-muted">{activity.timestamp}</td>
+                  <td className="td pr-5 text-right font-medium text-mint">{activity.savings}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
         </div>
-      </div>
+      </section>
 
-      {/* Performance Overview */}
-      <div className="mt-8 bg-slate-800 rounded-xl p-6">
-        <h2 className="text-xl font-semibold text-white mb-4">Performance Overview</h2>
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-          <div className="text-center p-4">
-            <div className="w-24 h-24 mx-auto mb-4 relative">
-              <svg className="w-full h-full transform -rotate-90" viewBox="0 0 100 100">
-                <circle
-                  cx="50"
-                  cy="50"
-                  r="40"
-                  stroke="currentColor"
-                  strokeWidth="10"
-                  fill="none"
-                  className="text-slate-700"
-                />
-                <circle
-                  cx="50"
-                  cy="50"
-                  r="40"
-                  stroke="currentColor"
-                  strokeWidth="10"
-                  fill="none"
-                  strokeDasharray={`${87 * 2.51} ${100 * 2.51}`}
-                  className="text-green-400"
-                />
-              </svg>
-              <div className="absolute inset-0 flex items-center justify-center">
-                <span className="text-2xl font-bold text-white">87%</span>
+      <section aria-labelledby="perf-h" className="panel">
+        <h2 id="perf-h" className="px-5 py-4 text-base font-semibold">Performance overview</h2>
+        <ul className="divide-y divide-line border-t border-line">
+          {performance.map((p) => (
+            <li key={p.label} className="flex flex-wrap items-center gap-x-6 gap-y-2 px-5 py-3">
+              <div className="min-w-0 basis-56">
+                <p className="text-sm font-medium">{p.label}</p>
+                <p className="text-sm text-muted">{p.note}</p>
               </div>
-            </div>
-            <h3 className="text-lg font-semibold text-white mb-1">Optimization Score</h3>
-            <p className="text-slate-400 text-sm">Overall efficiency rating</p>
-          </div>
-
-          <div className="text-center p-4">
-            <div className="w-24 h-24 mx-auto mb-4 relative">
-              <svg className="w-full h-full transform -rotate-90" viewBox="0 0 100 100">
-                <circle
-                  cx="50"
-                  cy="50"
-                  r="40"
-                  stroke="currentColor"
-                  strokeWidth="10"
-                  fill="none"
-                  className="text-slate-700"
-                />
-                <circle
-                  cx="50"
-                  cy="50"
-                  r="40"
-                  stroke="currentColor"
-                  strokeWidth="10"
-                  fill="none"
-                  strokeDasharray={`${67 * 2.51} ${100 * 2.51}`}
-                  className="text-blue-400"
-                />
-              </svg>
-              <div className="absolute inset-0 flex items-center justify-center">
-                <span className="text-2xl font-bold text-white">67%</span>
-              </div>
-            </div>
-            <h3 className="text-lg font-semibold text-white mb-1">Avg. Utilization</h3>
-            <p className="text-slate-400 text-sm">Resource usage efficiency</p>
-          </div>
-
-          <div className="text-center p-4">
-            <div className="w-24 h-24 mx-auto mb-4 relative">
-              <svg className="w-full h-full transform -rotate-90" viewBox="0 0 100 100">
-                <circle
-                  cx="50"
-                  cy="50"
-                  r="40"
-                  stroke="currentColor"
-                  strokeWidth="10"
-                  fill="none"
-                  className="text-slate-700"
-                />
-                <circle
-                  cx="50"
-                  cy="50"
-                  r="40"
-                  stroke="currentColor"
-                  strokeWidth="10"
-                  fill="none"
-                  strokeDasharray={`${92 * 2.51} ${100 * 2.51}`}
-                  className="text-purple-400"
-                />
-              </svg>
-              <div className="absolute inset-0 flex items-center justify-center">
-                <span className="text-2xl font-bold text-white">92%</span>
-              </div>
-            </div>
-            <h3 className="text-lg font-semibold text-white mb-1">AI Confidence</h3>
-            <p className="text-slate-400 text-sm">Recommendation accuracy</p>
-          </div>
-        </div>
-      </div>
+              <div className="min-w-0 flex-1 basis-56"><Bar value={p.value} /></div>
+            </li>
+          ))}
+        </ul>
+      </section>
     </div>
   );
 };
