@@ -61,9 +61,10 @@ The backend checks these on every request that changes something.
 ## What works today
 
 - **Login and roles:** real accounts and tokens issued by the backend; logout ends the session on the server.
-- **Cloud Inventory:** lists resources and syncs them by provider.
+- **Cloud Inventory:** lists the backend's resources with search and provider filter, and syncs them by provider.
 - **AI Recommendations:** loaded from the backend; you can generate new ones, view the Ansible playbook for each and apply it.
 - **Dashboard:** the top 3 open recommendations, each with a working Apply button.
+- **Playbooks and Settings:** playbooks load from the backend (view and download); providers can be connected and disconnected (managers and admins).
 
 **Not built yet.** Some buttons are greyed out with a "Coming soon" tooltip because the backend has no endpoint for them yet: 2FA, API keys, bulk "execute all safe", retrying failed optimizations, and the sample alerts on the Monitoring page. Most charts and summary numbers are also still sample data in the frontend.
 

@@ -1,4 +1,5 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
+import { apiService } from '../../services/apiService';
 import { PageHeader } from '../ui/PageHeader';
 
 // shortcut: these actions have no backend endpoint (or credentials form) yet; enable them once main.py implements them
@@ -8,22 +9,44 @@ const NOT_CONNECTED_NOTE = 'These controls are not connected to the backend yet,
 
 const badge = 'rounded px-1.5 py-0.5 text-xs font-medium';
 
+const PROVIDERS = [
+  { id: 'aws', label: 'AWS', region: 'us-east-1' },
+  { id: 'azure', label: 'Azure', region: 'eastus' },
+  { id: 'gcp', label: 'Google Cloud', region: 'us-central1' },
+  { id: 'digitalocean', label: 'DigitalOcean', region: 'nyc3' },
+];
+
 export const Settings: React.FC = () => {
   const [activeTab, setActiveTab] = useState('providers');
+  const [connected, setConnected] = useState<string[]>([]);
+  const [busy, setBusy] = useState('');
+  const [providerError, setProviderError] = useState('');
+
+  useEffect(() => {
+    apiService.getProviders()
+      .then((r) => setConnected((r as { connected_providers: string[] }).connected_providers))
+      .catch(() => setProviderError("Couldn't load provider status."));
+  }, []);
+
+  const toggle = async (id: string, isOn: boolean) => {
+    setBusy(id);
+    setProviderError('');
+    try {
+      if (isOn) await apiService.disconnectProvider(id);
+      else await apiService.connectProvider(id, { provider: id, region: PROVIDERS.find((p) => p.id === id)!.region });
+      setConnected((c) => (isOn ? c.filter((x) => x !== id) : [...c, id]));
+    } catch {
+      setProviderError("Couldn't change that connection. Your role may not allow it (managers and admins can).");
+    } finally {
+      setBusy('');
+    }
+  };
   const tabs = [
     { id: 'providers', name: 'Cloud providers' },
     { id: 'security', name: 'Security' },
     { id: 'notifications', name: 'Notifications' },
     { id: 'database', name: 'Database' },
     { id: 'api', name: 'API keys' }
-  ];
-
-  // shortcut: sample connection data, not from the backend
-  const cloudProviders = [
-    { name: 'AWS', connected: true, regions: 3, resources: 647, lastSync: '2 minutes ago' },
-    { name: 'Azure', connected: true, regions: 2, resources: 389, lastSync: '5 minutes ago' },
-    { name: 'GCP', connected: true, regions: 1, resources: 211, lastSync: '8 minutes ago' },
-    { name: 'Digital Ocean', connected: false, regions: 0, resources: 0, lastSync: 'Never' }
   ];
 
   const notificationOptions = ['Cost alerts', 'Optimization recommendations', 'Security alerts'];
@@ -58,46 +81,25 @@ export const Settings: React.FC = () => {
         <section role="tabpanel" id="panel-providers" aria-labelledby="tab-providers" className="panel">
           <div className="px-5 py-4">
             <h2 className="text-base font-semibold">Cloud provider connections</h2>
-            <p className="mt-1 text-sm text-muted">Connect and configure buttons are not connected to the backend yet. Figures shown are sample data.</p>
+            <p className="mt-1 text-sm text-muted">
+              Connecting records the provider in the backend. Credentials are not validated or used yet, because the demo has no real cloud SDKs.
+            </p>
           </div>
-          <div className="overflow-x-auto border-t border-line">
-            <table className="w-full min-w-[640px]">
-              <thead className="border-b border-line">
-                <tr>
-                  <th scope="col" className="th pl-5">Provider</th>
-                  <th scope="col" className="th">Status</th>
-                  <th scope="col" className="th text-right">Regions</th>
-                  <th scope="col" className="th text-right">Resources</th>
-                  <th scope="col" className="th">Last sync</th>
-                  <th scope="col" className="th pr-5"><span className="sr-only">Action</span></th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-line">
-                {cloudProviders.map((provider) => (
-                  <tr key={provider.name}>
-                    <th scope="row" className="td pl-5 text-left font-medium">{provider.name}</th>
-                    <td className="td">
-                      <span className={`${badge} ${provider.connected ? 'bg-mint/10 text-mint' : 'bg-risk/15 text-risk'}`}>
-                        {provider.connected ? 'Connected' : 'Not connected'}
-                      </span>
-                    </td>
-                    <td className="td text-right">{provider.connected ? provider.regions : '–'}</td>
-                    <td className="td text-right">{provider.connected ? provider.resources.toLocaleString() : '–'}</td>
-                    <td className="td text-muted">{provider.lastSync}</td>
-                    <td className="td pr-5 text-right">
-                      <button
-                        disabled
-                        title={COMING_SOON}
-                        className={`btn ${provider.connected ? 'btn-quiet' : 'btn-primary'}`}
-                      >
-                        {provider.connected ? 'Configure' : 'Connect'}
-                      </button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <ul className="divide-y divide-line border-t border-line">
+            {PROVIDERS.map(({ id, label }) => {
+              const on = connected.includes(id);
+              return (
+                <li key={id} className="flex flex-wrap items-center gap-x-6 gap-y-3 px-5 py-4">
+                  <p className="min-w-0 flex-1 basis-40 font-medium">{label}</p>
+                  <span className={`${badge} ${on ? 'bg-mint/10 text-mint' : 'bg-raised text-muted'}`}>{on ? 'Connected' : 'Not connected'}</span>
+                  <button onClick={() => toggle(id, on)} disabled={busy === id} className={`btn ${on ? 'btn-quiet' : 'btn-primary'}`}>
+                    {busy === id ? 'Saving…' : on ? 'Disconnect' : 'Connect'}
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+          {providerError && <p role="alert" className="border-t border-line px-5 py-3 text-sm text-risk">{providerError}</p>}
         </section>
       )}
 
