@@ -11,7 +11,7 @@ export const CloudInventory: React.FC = () => {
   const handleSyncResources = async () => {
     setIsSyncing(true);
     try {
-      await apiService.syncResources(selectedProvider === 'all' ? undefined : selectedProvider);
+      await apiService.syncResources(selectedProvider === 'all' ? undefined : selectedProvider.toLowerCase());
       // Show success message or refresh resources
       alert('Resources synced successfully!');
     } catch (error) {

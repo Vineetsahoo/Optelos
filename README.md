@@ -98,7 +98,7 @@ Run these from the `project/` folder.
 | `npm run lint` | ESLint |
 | `npm run type-check` | TypeScript check |
 | `npm run backend:dev` | Start the backend (with the venv active) |
-| `pytest backend/test_main.py` | Backend tests: auth, permissions and API checks |
+| `pytest backend/test_main.py` | Backend tests (16): auth, permissions, validation and API checks |
 
 ## API
 
@@ -112,7 +112,7 @@ The backend serves interactive API docs at **http://localhost:8000/docs**. The m
 | Playbooks | `POST /api/playbooks/generate?recommendation_id=...` |
 | Alerts | `GET /api/alerts`, `POST /api/alerts/{id}/acknowledge`, `/resolve` |
 | Providers | `GET /api/providers`, `POST /api/providers/{name}/connect`, `DELETE /api/providers/{name}/disconnect` |
-| Live updates | WebSocket at `ws://localhost:8000/ws` |
+| Live updates | WebSocket at `ws://localhost:8000/ws?token=<access token>` |
 
 Every endpoint except login and register needs an `Authorization: Bearer <token>` header.
 
@@ -121,6 +121,5 @@ Every endpoint except login and register needs an `Authorization: Bearer <token>
 - Connect the real cloud SDKs (boto3, Azure SDK, Google Cloud client) instead of the sample data.
 - Store users and data in a database. Right now everything lives in memory.
 - Hash passwords with bcrypt or argon2 instead of SHA-256.
-- Require login on the WebSocket.
 - Build the endpoints behind the "Coming soon" buttons.
 - Upgrade Vite (a major-version upgrade) to fix a known security issue in its dev server.

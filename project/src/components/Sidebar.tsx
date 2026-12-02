@@ -35,13 +35,14 @@ const signOut = async () => {
 };
 
 export const Sidebar: React.FC<SidebarProps> = ({ activeSection, onSectionChange, currentUser }) => (
-  <aside className="flex shrink-0 flex-col bg-void text-white md:sticky md:top-0 md:h-screen md:w-60">
+  <aside className="shrink-0 border-line bg-void text-fg md:w-60 md:border-r">
+  <div className="flex flex-col md:sticky md:top-0 md:h-dvh">
     <div className="flex items-center justify-between px-5 py-4 md:py-6">
       <div className="flex items-center gap-2.5">
         <Logo className="h-5 w-5" />
         <span className="text-base font-semibold tracking-tight">Optelos</span>
       </div>
-      <button onClick={signOut} className="btn text-muted hover:text-white md:hidden" aria-label="Sign out">
+      <button onClick={signOut} className="btn text-muted hover:text-fg md:hidden" aria-label="Sign out">
         <LogOut className="h-4 w-4" aria-hidden="true" />
       </button>
     </div>
@@ -56,7 +57,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ activeSection, onSectionChange
                 onClick={() => onSectionChange(id)}
                 aria-current={isActive ? 'page' : undefined}
                 className={`flex w-full items-center gap-3 rounded-md px-3 py-2 text-sm transition-colors duration-150 ${
-                  isActive ? 'bg-raised font-medium text-white' : 'text-muted hover:bg-raised hover:text-white'
+                  isActive ? 'bg-raised font-medium text-fg' : 'text-muted hover:bg-raised hover:text-fg'
                 }`}
               >
                 <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
@@ -69,14 +70,15 @@ export const Sidebar: React.FC<SidebarProps> = ({ activeSection, onSectionChange
     </nav>
 
     {currentUser && (
-      <div className="hidden border-t border-line p-4 md:block">
+      <div className="mt-auto hidden border-t border-line p-4 md:block">
         <p className="truncate text-sm font-medium">{currentUser.name}</p>
         <p className="mb-3 text-xs capitalize text-muted">{currentUser.role}</p>
-        <button onClick={signOut} className="btn -ml-3 text-muted hover:bg-raised hover:text-white">
+        <button onClick={signOut} className="btn -ml-3 text-muted hover:bg-raised hover:text-fg">
           <LogOut className="h-4 w-4" aria-hidden="true" />
           Sign out
         </button>
       </div>
     )}
+  </div>
   </aside>
 );

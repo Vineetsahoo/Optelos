@@ -81,7 +81,8 @@ def test_missing_token_is_rejected():
 def test_websocket_bad_json_is_cleaned_up():
     from main import manager
 
-    with client.websocket_connect("/ws") as ws:
+    token = login()["Authorization"].split()[1]
+    with client.websocket_connect(f"/ws?token={token}") as ws:
         ws.receive_text()
         ws.send_text("not json")
     assert manager.active_connections == []
@@ -93,3 +94,60 @@ def test_generate_playbook_accepts_query_param():
         "/api/playbooks/generate", params={"recommendation_id": rec_id}, headers=login()
     )
     assert r.status_code == 200
+
+
+def test_sync_normalises_provider_and_reports_real_count():
+    h = login()
+    before = len(client.get("/api/resources", headers=h).json())
+    r = client.post("/api/resources/sync", params={"provider": "AWS"}, headers=h)
+    assert r.json()["resources_added"] == 1
+    assert len(client.get("/api/resources", headers=h).json()) == before + 1
+    r = client.post("/api/resources/sync", params={"provider": "azure"}, headers=h)
+    assert r.json()["resources_added"] == 0
+    assert client.post("/api/resources/sync", params={"provider": "nope"}, headers=h).status_code == 400
+
+
+def test_apply_twice_is_rejected():
+    h = login()
+    rec_id = client.get("/api/recommendations", headers=h).json()[0]["id"]
+    client.post(f"/api/recommendations/{rec_id}/apply", headers=h)
+    n = len(client.get("/api/executions", headers=h).json())
+    assert client.post(f"/api/recommendations/{rec_id}/apply", headers=h).status_code == 409
+    assert len(client.get("/api/executions", headers=h).json()) == n
+
+
+def test_unbounded_query_params_are_rejected():
+    h = login()
+    assert client.get("/api/analytics/cost-metrics", params={"days": 10**9}, headers=h).status_code == 422
+    assert client.get("/api/analytics/savings-forecast", params={"months": 10**9}, headers=h).status_code == 422
+
+
+def test_update_user_validates_input():
+    h = login()
+    uid = client.get("/api/auth/me", headers=h).json()["id"]
+    for bad in ({"role": "superuser"}, {"name": {"x": 1}}, {"is_active": "maybe"}, {"name": ""}):
+        assert client.put(f"/api/users/{uid}", json=bad, headers=h).status_code == 422, bad
+    # an admin cannot lock themselves out
+    assert client.put(f"/api/users/{uid}", json={"is_active": False}, headers=h).status_code == 400
+    assert client.put(f"/api/users/{uid}", json={"role": "viewer"}, headers=h).status_code == 400
+
+
+def test_register_rejects_weak_input_and_duplicate_email_case():
+    ok = {"email": "Case@X.com", "name": "C", "password": "pw123456"}
+    assert client.post("/api/auth/register", json={**ok, "password": ""}).status_code == 422
+    assert client.post("/api/auth/register", json={**ok, "name": ""}).status_code == 422
+    assert client.post("/api/auth/register", json=ok).status_code == 200
+    assert client.post("/api/auth/register", json={**ok, "email": "case@x.com"}).status_code == 400
+    assert login("CASE@x.com", "pw123456")
+
+
+def test_websocket_requires_a_valid_token():
+    import pytest
+    from starlette.websockets import WebSocketDisconnect
+
+    with pytest.raises(WebSocketDisconnect):
+        with client.websocket_connect("/ws"):
+            pass
+    token = login()["Authorization"].split()[1]
+    with client.websocket_connect(f"/ws?token={token}") as ws:
+        assert ws.receive_json()["type"] == "connection_established"
