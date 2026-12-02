@@ -52,7 +52,7 @@ interface AppState {
   updateCostMetrics: (metrics: CostMetric[]) => void;
 }
 
-export const useAppStore = create<AppState>((set: any) => ({
+export const useAppStore = create<AppState>((set) => ({
   // Initial state
   activeSection: 'dashboard',
   isLoading: false,
@@ -85,14 +85,14 @@ export const useAppStore = create<AppState>((set: any) => ({
 
 // Cloud provider credentials store
 interface CloudCredentialsState {
-  credentials: Record<CloudProvider, any>;
+  credentials: Record<CloudProvider, unknown>;
   connectionStatus: Record<CloudProvider, 'connected' | 'disconnected' | 'connecting' | 'error'>;
   
-  updateCredentials: (provider: CloudProvider, credentials: any) => void;
+  updateCredentials: (provider: CloudProvider, credentials: unknown) => void;
   setConnectionStatus: (provider: CloudProvider, status: 'connected' | 'disconnected' | 'connecting' | 'error') => void;
 }
 
-export const useCloudCredentialsStore = create<CloudCredentialsState>((set: any) => ({
+export const useCloudCredentialsStore = create<CloudCredentialsState>((set) => ({
   credentials: {
     aws: null,
     azure: null,
@@ -106,7 +106,7 @@ export const useCloudCredentialsStore = create<CloudCredentialsState>((set: any)
     digitalocean: 'disconnected'
   },
   
-  updateCredentials: (provider: CloudProvider, credentials: any) => 
+  updateCredentials: (provider: CloudProvider, credentials: unknown) => 
     set((state: CloudCredentialsState) => ({
       credentials: { ...state.credentials, [provider]: credentials }
     })),
@@ -138,7 +138,7 @@ interface DashboardState {
   setChartType: (type: 'line' | 'bar' | 'pie') => void;
 }
 
-export const useDashboardStore = create<DashboardState>((set: any) => ({
+export const useDashboardStore = create<DashboardState>((set) => ({
   totalCost: 0,
   monthlySavings: 0,
   optimizationScore: 0,
@@ -174,7 +174,7 @@ interface NotificationState {
   clearAll: () => void;
 }
 
-export const useNotificationStore = create<NotificationState>((set: any) => ({
+export const useNotificationStore = create<NotificationState>((set) => ({
   notifications: [],
   
   addNotification: (notification: Omit<NotificationState['notifications'][0], 'id' | 'timestamp' | 'read'>) =>
@@ -242,7 +242,7 @@ const defaultApiConfig = {
   retryAttempts: 3
 };
 
-export const useSettingsStore = create<SettingsState>((set: any) => ({
+export const useSettingsStore = create<SettingsState>((set) => ({
   preferences: defaultPreferences,
   apiConfig: defaultApiConfig,
   
@@ -275,7 +275,7 @@ interface WebSocketState {
   updateHeartbeat: () => void;
 }
 
-export const useWebSocketStore = create<WebSocketState>((set: any) => ({
+export const useWebSocketStore = create<WebSocketState>((set) => ({
   isConnected: false,
   connectionAttempts: 0,
   lastHeartbeat: null,

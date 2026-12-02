@@ -46,6 +46,13 @@ All demo accounts use the password `password123`.
 
 Accounts created with **Register** are always **Viewer** (read only). An admin can change a user's role.
 
+## Configuration
+
+| Setting | Where | Default |
+|---|---|---|
+| `VITE_API_BASE_URL` | Frontend env (see `project/.env.example`) | `http://localhost:8000/api` |
+| `CORS_ORIGINS` | Backend env, comma-separated | `http://localhost:3000,http://localhost:5173` |
+
 ## Roles and permissions
 
 The backend checks these on every request that changes something.
@@ -99,6 +106,7 @@ Run these from the `project/` folder.
 | `npm run lint` | ESLint |
 | `npm run type-check` | TypeScript check |
 | `npm run backend:dev` | Start the backend (with the venv active) |
+| `npm test` | Frontend smoke test (Jest) |
 | `pytest backend/test_main.py` | Backend tests (16): auth, permissions, validation and API checks |
 
 ## API
@@ -124,3 +132,4 @@ Every endpoint except login and register needs an `Authorization: Bearer <token>
 - Hash passwords with bcrypt or argon2 instead of SHA-256.
 - Build the endpoints behind the "Coming soon" buttons.
 - Upgrade Vite (a major-version upgrade) to fix a known security issue in its dev server.
+- Make applied executions finish (they stay "running" in the demo).

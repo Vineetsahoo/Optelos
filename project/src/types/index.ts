@@ -27,7 +27,7 @@ export interface CloudResource {
   tags: string[];
   createdAt: Date;
   lastModified: Date;
-  metadata: Record<string, any>;
+  metadata: Record<string, unknown>;
 }
 
 export type ResourceType = 
@@ -73,7 +73,7 @@ export interface AnsiblePlaybook {
   category: string;
   riskLevel: 'low' | 'medium' | 'high';
   tasks: PlaybookTask[];
-  variables: Record<string, any>;
+  variables: Record<string, unknown>;
   executionHistory: PlaybookExecution[];
   createdAt: Date;
   lastModified: Date;
@@ -86,7 +86,7 @@ export interface PlaybookTask {
   id: string;
   name: string;
   module: string;
-  parameters: Record<string, any>;
+  parameters: Record<string, unknown>;
   conditions?: string[];
   retries?: number;
   timeout?: number;
@@ -137,7 +137,7 @@ export interface Alert {
   createdAt: Date;
   acknowledgedAt?: Date;
   resolvedAt?: Date;
-  metadata: Record<string, any>;
+  metadata: Record<string, unknown>;
 }
 
 export interface Forecast {
@@ -185,7 +185,7 @@ export interface AuditLog {
   ipAddress: string;
   userAgent: string;
   outcome: 'success' | 'failure';
-  details: Record<string, any>;
+  details: Record<string, unknown>;
 }
 
 // API Response Types
@@ -209,7 +209,7 @@ export interface PaginatedResponse<T> {
 // WebSocket Event Types
 export interface WebSocketEvent {
   type: 'cost_update' | 'recommendation_generated' | 'execution_started' | 'execution_completed' | 'alert_created';
-  payload: any;
+  payload: unknown;
   timestamp: Date;
 }
 

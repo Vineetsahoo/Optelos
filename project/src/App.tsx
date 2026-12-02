@@ -6,7 +6,7 @@ import { Landing } from './components/Landing';
 import { LoginScreen } from './components/Login';
 import gsap from 'gsap';
 import { useAppStore } from './stores';
-import { AuthService, configService, encryptionService } from './services';
+import { AuthService } from './services';
 import { User } from './types';
 
 function App() {
@@ -27,42 +27,21 @@ function App() {
       .to(el, { yPercent: -100, duration: 0.55, ease: 'expo.inOut' })
       .set(el, { display: 'none' });
   };
-  const { setUser, setTheme } = useAppStore();
+  const { setUser } = useAppStore();
 
   useEffect(() => {
-    const initializeApp = async () => {
-      try {
-        console.log('🚀 Initializing AI Cloud Cost Optimizer...');
-        
-        // Initialize encryption service
-        await encryptionService.initialize();
-        
-        // Initialize authentication service
-        const authService = new AuthService();
-        
-        // Check for existing authentication
-        const user = await authService.getCurrentUser();
+    // Restore the session if a valid token is stored
+    new AuthService()
+      .getCurrentUser()
+      .then((user) => {
         if (user) {
           setCurrentUser(user);
           setUser(user);
-          console.log(`👤 Authenticated user: ${user.name} (${user.role})`);
         }
-        
-        // Apply theme from configuration
-        const config = configService.getConfig();
-        setTheme(config.ui.theme);
-        
-        console.log('✅ Application initialized successfully');
-        
-      } catch (error) {
-        console.error('❌ Failed to initialize application:', error);
-      } finally {
-        setIsLoading(false);
-      }
-    };
-
-    initializeApp();
-  }, [setUser, setTheme]);
+      })
+      .catch((error) => console.error('Failed to restore session:', error))
+      .finally(() => setIsLoading(false));
+  }, [setUser]);
 
   if (isLoading) {
     return (

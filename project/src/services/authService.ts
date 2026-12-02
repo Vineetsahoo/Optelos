@@ -24,7 +24,7 @@ export interface IPermissionService {
 }
 
 export interface IAuditService {
-  logAction(userId: string, action: string, resource: string, details?: any): Promise<void>;
+  logAction(userId: string, action: string, resource: string, details?: Record<string, unknown>): Promise<void>;
   getAuditLogs(filters?: AuditLogFilters): Promise<AuditLog[]>;
   generateAuditReport(startDate: Date, endDate: Date): Promise<AuditReport>;
 }
@@ -49,18 +49,21 @@ export interface AuditReport {
   riskScore: number;
 }
 
+// Shape returned by the backend (snake_case)
+interface BackendUser extends Omit<User, 'createdAt' | 'lastLoginAt' | 'isActive'> {
+  created_at: string;
+  last_login_at?: string;
+  is_active: boolean;
+}
+
 export class AuthService implements IAuthService {
   private tokenKey = 'auth_token';
   private userKey = 'current_user';
 
-  constructor(private _apiUrl: string = '/api/auth') {
-    // apiUrl parameter for future API integration
-  }
-
   async login(email: string, password: string): Promise<{ user: User; token: string }> {
     try {
       // The backend checks the password and issues the token every API call needs
-      const res = await apiService.login(email, password) as { access_token: string; user: any };
+      const res = await apiService.login(email, password) as { access_token: string; user: BackendUser };
       const token = res.access_token;
       const user: User = {
         id: res.user.id,
@@ -78,7 +81,7 @@ export class AuthService implements IAuthService {
 
       return { user, token };
     } catch (error) {
-      const detail = (error as any)?.response?.data?.detail;
+      const detail = (error as { response?: { data?: { detail?: string } } })?.response?.data?.detail;
       throw new Error('Authentication failed: ' + (detail || (error instanceof Error ? error.message : 'Unknown error')));
     }
   }
@@ -286,7 +289,7 @@ export class PermissionService implements IPermissionService {
 export class AuditService implements IAuditService {
   private logs: AuditLog[] = [];
 
-  async logAction(userId: string, action: string, resource: string, details?: any): Promise<void> {
+  async logAction(userId: string, action: string, resource: string, details?: Record<string, unknown> & { resourceId?: string; outcome?: 'success' | 'failure' }): Promise<void> {
     try {
       const auditLog: AuditLog = {
         id: `audit_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`,
