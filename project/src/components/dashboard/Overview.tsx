@@ -1,62 +1,32 @@
 import React, { useState, useEffect } from 'react';
 import { apiService } from '../../services/apiService';
-import { 
-  TrendingDown, 
-  Server, 
-  Database, 
-  HardDrive,
-  DollarSign,
-  Zap,
-  AlertTriangle,
-  CheckCircle,
-  FileText
-} from 'lucide-react';
-import { MetricCard } from '../ui/MetricCard';
-import { CloudProviderCard } from '../ui/CloudProviderCard';
-import { RecommendationCard } from '../ui/RecommendationCard';
+import { RecommendationCard, RecommendationCardProps } from '../ui/RecommendationCard';
+import { PageHeader } from '../ui/PageHeader';
+import { formatUsd } from '../../utils/format';
 
-// shortcut: these quick actions have no backend endpoint yet; enable them once main.py implements them
+// shortcut: these bulk actions have no backend endpoint yet; enable them once main.py implements them
 const COMING_SOON = 'Coming soon: not connected to the backend yet';
 
-export const Overview: React.FC = () => {
-  const metrics = [
-    {
-      title: 'Monthly Cost',
-      value: '$23,847',
-      change: '-15.3%',
-      icon: DollarSign,
-      trend: 'down' as const
-    },
-    {
-      title: 'Active Resources',
-      value: '1,247',
-      change: '+2.1%',
-      icon: Server,
-      trend: 'up' as const
-    },
-    {
-      title: 'Potential Savings',
-      value: '$8,923',
-      change: '+12.4%',
-      icon: TrendingDown,
-      trend: 'up' as const
-    },
-    {
-      title: 'Optimization Score',
-      value: '87%',
-      change: '+5.2%',
-      icon: Zap,
-      trend: 'up' as const
-    }
-  ];
+// shortcut: sample figures, not from the backend; replace when real billing data is connected
+const metrics = [
+  { label: 'Monthly cost', value: '$23,847', change: -15.3, goodWhen: 'down' },
+  { label: 'Active resources', value: '1,247', change: 2.1, goodWhen: 'neutral' },
+  { label: 'Potential savings', value: '$8,923', change: 12.4, goodWhen: 'up', savings: true },
+  { label: 'Optimization score', value: '87%', change: 5.2, goodWhen: 'up' },
+] as const;
 
-  const cloudProviders = [
-    { name: 'AWS', cost: '$12,347', resources: 647, utilization: 73, color: 'bg-orange-500' },
-    { name: 'Azure', cost: '$7,892', resources: 389, utilization: 81, color: 'bg-blue-500' },
-    { name: 'GCP', cost: '$3,608', resources: 211, utilization: 69, color: 'bg-green-500' }
-  ];
+const providers = [
+  { name: 'AWS', cost: 12347, resources: 647, utilization: 73, marker: 'bg-[#B7791F]' },
+  { name: 'Azure', cost: 7892, resources: 389, utilization: 81, marker: 'bg-[#2F6FB5]' },
+  { name: 'Google Cloud', cost: 3608, resources: 211, utilization: 69, marker: 'bg-[#1B8A8F]' },
+];
+const totalCost = providers.reduce((sum, p) => sum + p.cost, 0);
 
-  const [topRecommendations, setTopRecommendations] = useState<React.ComponentProps<typeof RecommendationCard>[]>([]);
+const deltaColor = (change: number, goodWhen: string) =>
+  goodWhen === 'neutral' ? 'text-muted' : (change < 0) === (goodWhen === 'down') ? 'text-mint' : 'text-risk';
+
+export const Overview: React.FC<{ onNavigate: (section: string) => void }> = ({ onNavigate }) => {
+  const [topRecommendations, setTopRecommendations] = useState<RecommendationCardProps[]>([]);
 
   useEffect(() => {
     apiService.getRecommendations()
@@ -67,115 +37,103 @@ export const Overview: React.FC = () => {
         .map((r) => ({
           id: r.id,
           title: r.title,
-          impact: `$${r.impact.toLocaleString()}/month`,
+          impact: r.impact,
           confidence: r.confidence,
-          type: r.priority === 'low' || r.priority === 'medium' ? r.priority : 'high' as const,
-          icon: r.category === 'storage' ? HardDrive : r.category === 'database' ? Database : Server,
+          type: r.priority === 'low' || r.priority === 'medium' ? r.priority : 'high',
         }))))
       .catch((error) => console.error('Failed to load recommendations:', error));
   }, []);
 
   return (
-    <div className="space-y-8">
-      <div className="bg-white/80 dark:bg-slate-800/80 backdrop-blur-lg rounded-3xl p-8 border border-slate-200/50 dark:border-slate-700/50 shadow-xl">
-        <div className="flex items-center justify-between mb-6">
-          <div>
-            <h1 className="text-4xl font-bold bg-gradient-to-r from-slate-800 via-blue-700 to-purple-600 dark:from-white dark:via-blue-300 dark:to-purple-300 bg-clip-text text-transparent mb-3">
-              Cloud Cost Optimization Dashboard
-            </h1>
-            <p className="text-lg text-slate-600 dark:text-slate-300">AI-powered insights to optimize your cloud infrastructure costs</p>
-          </div>
-          <div className="hidden lg:block">
-            <div className="w-24 h-24 bg-gradient-to-br from-blue-500 to-purple-600 rounded-3xl flex items-center justify-center shadow-lg">
-              <Zap className="w-12 h-12 text-white" />
-            </div>
-          </div>
-        </div>
-      </div>
+    <div className="space-y-6">
+      <PageHeader title="Overview" description="What you spend, how well it's used, and the savings still open.">
+        <span className="text-sm text-muted">Spend figures are sample data</span>
+      </PageHeader>
 
-      {/* Metrics Overview */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-        {metrics.map((metric, index) => (
-          <MetricCard key={index} {...metric} />
+      <dl className="panel grid grid-cols-2 divide-line max-lg:[&>div:nth-child(n+3)]:border-t max-lg:[&>div:nth-child(even)]:border-l lg:grid-cols-4 lg:divide-x">
+        {metrics.map((m) => (
+          <div key={m.label} className="border-line px-5 py-4">
+            <dt className="text-sm text-muted">{m.label}</dt>
+            <dd className={`mt-1 text-3xl font-semibold tracking-tight ${'savings' in m ? 'text-mint' : ''}`}>{m.value}</dd>
+            <dd className={`mt-1 text-sm ${deltaColor(m.change, m.goodWhen)}`}>
+              {m.change > 0 ? '+' : '−'}{Math.abs(m.change)}% vs last month
+            </dd>
+          </div>
         ))}
-      </div>
+      </dl>
 
-      {/* Cloud Providers */}
-      <div className="bg-white/60 dark:bg-slate-800/60 backdrop-blur-lg rounded-3xl p-8 border border-slate-200/50 dark:border-slate-700/50 shadow-lg">
-        <h2 className="text-2xl font-bold text-slate-800 dark:text-white mb-6 flex items-center gap-3">
-          <div className="w-8 h-8 bg-gradient-to-br from-blue-500 to-cyan-500 rounded-xl flex items-center justify-center">
-            <Server className="w-4 h-4 text-white" />
-          </div>
-          Multi-Cloud Overview
-        </h2>
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-          {cloudProviders.map((provider, index) => (
-            <CloudProviderCard key={index} {...provider} />
+      <section aria-labelledby="providers-h" className="panel overflow-hidden">
+        <h2 id="providers-h" className="px-5 pt-4 text-base font-semibold">Spend by provider</h2>
+        <div className="overflow-x-auto">
+          <table className="mt-2 w-full min-w-[640px]">
+            <thead className="border-b border-line">
+              <tr>
+                <th className="th pl-5" scope="col">Provider</th>
+                <th className="th text-right" scope="col">Monthly cost</th>
+                <th className="th w-56" scope="col">Share of spend</th>
+                <th className="th text-right" scope="col">Resources</th>
+                <th className="th w-56 pr-5" scope="col">Utilization</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-line">
+              {providers.map((p) => {
+                const share = Math.round((p.cost / totalCost) * 100);
+                return (
+                  <tr key={p.name}>
+                    <th scope="row" className="td pl-5 text-left font-medium">
+                      <span className="flex items-center gap-2.5">
+                        <span className={`h-2.5 w-2.5 rounded-sm ${p.marker}`} aria-hidden="true" />
+                        {p.name}
+                      </span>
+                    </th>
+                    <td className="td text-right">{formatUsd(p.cost)}</td>
+                    <td className="td"><Bar value={share} /></td>
+                    <td className="td text-right">{p.resources.toLocaleString()}</td>
+                    <td className="td pr-5"><Bar value={p.utilization} /></td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section aria-labelledby="recs-h" className="panel">
+        <div className="flex items-center justify-between px-5 py-4">
+          <h2 id="recs-h" className="text-base font-semibold">Biggest open savings</h2>
+          <button onClick={() => onNavigate('recommendations')} className="btn btn-quiet">View all recommendations</button>
+        </div>
+        {topRecommendations.length > 0 ? (
+          <ul className="divide-y divide-line border-t border-line">
+            {topRecommendations.map((rec) => <RecommendationCard key={rec.id} {...rec} />)}
+          </ul>
+        ) : (
+          <p className="border-t border-line px-5 py-6 text-sm text-muted">
+            No open recommendations. Generate new ones from the Recommendations page.
+          </p>
+        )}
+      </section>
+
+      <section aria-labelledby="bulk-h" className="panel flex flex-wrap items-center gap-x-6 gap-y-3 px-5 py-4">
+        <div className="min-w-0 flex-1 basis-64">
+          <h2 id="bulk-h" className="text-base font-semibold">Bulk actions</h2>
+          <p className="text-sm text-muted">{COMING_SOON}.</p>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          {['Apply safe optimizations', 'Generate playbook', 'Review high-risk changes'].map((label) => (
+            <button key={label} disabled title={COMING_SOON} className="btn btn-quiet">{label}</button>
           ))}
         </div>
-      </div>
-
-      {/* Top Recommendations */}
-      <div className="bg-white/60 dark:bg-slate-800/60 backdrop-blur-lg rounded-3xl p-8 border border-slate-200/50 dark:border-slate-700/50 shadow-lg">
-        <div className="flex items-center justify-between mb-6">
-          <h2 className="text-2xl font-bold text-slate-800 dark:text-white flex items-center gap-3">
-            <div className="w-8 h-8 bg-gradient-to-br from-purple-500 to-pink-500 rounded-xl flex items-center justify-center">
-              <Zap className="w-4 h-4 text-white" />
-            </div>
-            Top AI Recommendations
-          </h2>
-          <button className="px-6 py-3 bg-gradient-to-r from-blue-600 to-purple-600 text-white rounded-2xl hover:from-blue-700 hover:to-purple-700 transition-all duration-300 font-semibold shadow-lg hover:shadow-xl transform hover:scale-105">
-            View All Recommendations
-          </button>
-        </div>
-        <div className="space-y-4">
-          {topRecommendations.map((rec, index) => (
-            <RecommendationCard key={rec.id ?? index} {...rec} />
-          ))}
-        </div>
-      </div>
-
-      {/* Quick Actions */}
-      <div className="bg-gradient-to-br from-slate-800/80 to-slate-900/80 dark:from-slate-800/60 dark:to-slate-900/60 backdrop-blur-lg rounded-3xl p-8 border border-slate-700/50 shadow-xl">
-        <h2 className="text-2xl font-bold text-white mb-6 flex items-center gap-3">
-          <div className="w-8 h-8 bg-gradient-to-br from-emerald-500 to-teal-500 rounded-xl flex items-center justify-center">
-            <CheckCircle className="w-4 h-4 text-white" />
-          </div>
-          Quick Actions
-        </h2>
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-          <button 
-            disabled
-            title={COMING_SOON}
-            className="group flex items-center space-x-3 p-6 bg-gradient-to-r from-emerald-600 to-green-600 rounded-2xl hover:from-emerald-700 hover:to-green-700 transition-all duration-300 shadow-lg hover:shadow-xl transform hover:scale-105 disabled:opacity-50 disabled:cursor-not-allowed disabled:transform-none"
-          >
-            <div className="w-10 h-10 bg-white/20 rounded-xl flex items-center justify-center group-hover:bg-white/30 transition-colors">
-              <CheckCircle className="w-5 h-5 text-white" />
-            </div>
-            <span className="font-semibold text-white">Apply Safe Optimizations</span>
-          </button>
-          <button 
-            disabled
-            title={COMING_SOON}
-            className="group flex items-center space-x-3 p-6 bg-gradient-to-r from-blue-600 to-indigo-600 rounded-2xl hover:from-blue-700 hover:to-indigo-700 transition-all duration-300 shadow-lg hover:shadow-xl transform hover:scale-105 disabled:opacity-50 disabled:cursor-not-allowed disabled:transform-none"
-          >
-            <div className="w-10 h-10 bg-white/20 rounded-xl flex items-center justify-center group-hover:bg-white/30 transition-colors">
-              <FileText className="w-5 h-5 text-white" />
-            </div>
-            <span className="font-semibold text-white">Generate Ansible Playbook</span>
-          </button>
-          <button 
-            disabled
-            title={COMING_SOON}
-            className="group flex items-center space-x-3 p-6 bg-gradient-to-r from-orange-600 to-red-600 rounded-2xl hover:from-orange-700 hover:to-red-700 transition-all duration-300 shadow-lg hover:shadow-xl transform hover:scale-105 disabled:opacity-50 disabled:cursor-not-allowed disabled:transform-none"
-          >
-            <div className="w-10 h-10 bg-white/20 rounded-xl flex items-center justify-center group-hover:bg-white/30 transition-colors">
-              <AlertTriangle className="w-5 h-5 text-white" />
-            </div>
-            <span className="font-semibold text-white">Review High-Risk Changes</span>
-          </button>
-        </div>
-      </div>
+      </section>
     </div>
   );
 };
+
+const Bar: React.FC<{ value: number }> = ({ value }) => (
+  <div className="flex items-center gap-3">
+    <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-white/10" role="img" aria-label={`${value}%`}>
+      <div className="bar-fill h-full rounded-full bg-ember" style={{ width: `${value}%` }} />
+    </div>
+    <span className="w-9 text-right text-sm">{value}%</span>
+  </div>
+);

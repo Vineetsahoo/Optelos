@@ -1,5 +1,5 @@
 import React from 'react';
-import { Zap, Play, CheckCircle, XCircle, AlertTriangle, Clock } from 'lucide-react';
+import { PageHeader } from '../ui/PageHeader';
 
 // shortcut: these actions have no backend endpoint yet; enable them once main.py implements them
 const COMING_SOON = 'Coming soon: not connected to the backend yet';
@@ -53,233 +53,114 @@ export const Optimizations: React.FC = () => {
     }
   ];
 
-  const getStatusIcon = (status: string) => {
-    switch (status) {
-      case 'completed': return <CheckCircle className="w-5 h-5 text-green-400" />;
-      case 'running': return <Play className="w-5 h-5 text-blue-400 animate-pulse" />;
-      case 'pending': return <Clock className="w-5 h-5 text-yellow-400" />;
-      case 'failed': return <XCircle className="w-5 h-5 text-red-400" />;
-      default: return <Clock className="w-5 h-5 text-slate-400" />;
-    }
+  const statusStyle: Record<string, string> = {
+    completed: 'bg-mint/10 text-mint',
+    running: 'bg-ember/10 text-ember',
+    pending: 'bg-warn/15 text-warn',
+    failed: 'bg-risk/15 text-risk',
   };
+  const statusLabel = (status: string) => status[0].toUpperCase() + status.slice(1);
 
-  const getStatusColor = (status: string) => {
-    switch (status) {
-      case 'completed': return 'text-green-400 bg-green-400/10';
-      case 'running': return 'text-blue-400 bg-blue-400/10';
-      case 'pending': return 'text-yellow-400 bg-yellow-400/10';
-      case 'failed': return 'text-red-400 bg-red-400/10';
-      default: return 'text-slate-400 bg-slate-400/10';
-    }
-  };
+  const timeLabel = (o: (typeof optimizations)[number]) =>
+    o.status === 'completed' ? 'Completed' : o.status === 'running' ? 'Started' : o.status === 'failed' ? 'Failed' : 'Scheduled';
+  const timeValue = (o: (typeof optimizations)[number]) =>
+    o.status === 'completed' || o.status === 'failed' ? o.completedAt ?? '' : o.startedAt || 'Not started';
+
+  const count = (s: string) => optimizations.filter(o => o.status === s).length;
+  const stats = [
+    { label: 'Executions', value: String(optimizations.length) },
+    { label: 'Completed', value: String(count('completed')) },
+    { label: 'Running', value: String(count('running')) },
+    { label: 'Failed', value: String(count('failed')) },
+    { label: 'Est. monthly savings, all', value: '$3,529', savings: true },
+  ];
 
   return (
-    <div className="space-y-8">
-      <div className="bg-white/80 dark:bg-slate-800/80 backdrop-blur-lg rounded-3xl p-8 border border-slate-200/50 dark:border-slate-700/50 shadow-xl">
-        <div className="flex items-center justify-between">
-          <div>
-            <div className="flex items-center space-x-4 mb-4">
-              <div className="w-16 h-16 bg-gradient-to-br from-yellow-500 to-orange-600 rounded-3xl flex items-center justify-center shadow-lg">
-                <Zap className="w-8 h-8 text-white" />
-              </div>
-              <div>
-                <h1 className="text-4xl font-bold bg-gradient-to-r from-slate-800 via-yellow-600 to-orange-600 dark:from-white dark:via-yellow-300 dark:to-orange-300 bg-clip-text text-transparent">
-                  Optimization Executions
-                </h1>
-                <p className="text-lg text-slate-600 dark:text-slate-300 mt-2">
-                  Track automated cost optimization playbooks
-                </p>
-              </div>
-            </div>
-          </div>
-          <div className="hidden lg:block">
-            <div className="w-24 h-24 bg-gradient-to-br from-yellow-500 to-orange-600 rounded-3xl flex items-center justify-center shadow-lg">
-              <Play className="w-12 h-12 text-white" />
-            </div>
-          </div>
-        </div>
-      </div>
+    <div className="space-y-6">
+      <PageHeader title="Optimization executions" description="Track automated cost optimization playbooks.">
+        <span className="text-sm text-muted">Execution data is sample data</span>
+      </PageHeader>
 
-      {/* Summary Stats */}
-      <div className="grid grid-cols-1 md:grid-cols-4 gap-6 mb-8">
-        <div className="bg-slate-800 rounded-xl p-6">
-          <div className="flex items-center justify-between">
-            <div>
-              <p className="text-slate-400 text-sm">Total Executions</p>
-              <p className="text-2xl font-bold text-white">{optimizations.length}</p>
-            </div>
-            <Zap className="w-8 h-8 text-yellow-400" />
-          </div>
-        </div>
-        <div className="bg-slate-800 rounded-xl p-6">
-          <div className="flex items-center justify-between">
-            <div>
-              <p className="text-slate-400 text-sm">Completed</p>
-              <p className="text-2xl font-bold text-green-400">
-                {optimizations.filter(o => o.status === 'completed').length}
-              </p>
-            </div>
-            <CheckCircle className="w-8 h-8 text-green-400" />
-          </div>
-        </div>
-        <div className="bg-slate-800 rounded-xl p-6">
-          <div className="flex items-center justify-between">
-            <div>
-              <p className="text-slate-400 text-sm">Running</p>
-              <p className="text-2xl font-bold text-blue-400">
-                {optimizations.filter(o => o.status === 'running').length}
-              </p>
-            </div>
-            <Play className="w-8 h-8 text-blue-400" />
-          </div>
-        </div>
-        <div className="bg-slate-800 rounded-xl p-6">
-          <div className="flex items-center justify-between">
-            <div>
-              <p className="text-slate-400 text-sm">Total Savings</p>
-              <p className="text-2xl font-bold text-green-400">$3,529</p>
-            </div>
-            <div className="w-8 h-8 text-green-400 flex items-center justify-center font-bold text-xl">$</div>
-          </div>
-        </div>
-      </div>
-
-      {/* Quick Actions */}
-      <div className="bg-slate-800 rounded-xl p-6 mb-8">
-        <h2 className="text-xl font-semibold text-white mb-4">Quick Actions</h2>
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-          <button 
-            disabled
-            title={COMING_SOON}
-            className="flex items-center space-x-3 p-4 bg-blue-600 rounded-lg hover:bg-blue-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-          >
-            <Play className="w-5 h-5" />
-            <span>Execute All Safe Optimizations</span>
-          </button>
-          <button 
-            disabled
-            title={COMING_SOON}
-            className="flex items-center space-x-3 p-4 bg-green-600 rounded-lg hover:bg-green-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-          >
-            <CheckCircle className="w-5 h-5" />
-            <span>Approve Pending Actions</span>
-          </button>
-          <button 
-            disabled
-            title={COMING_SOON}
-            className="flex items-center space-x-3 p-4 bg-orange-600 rounded-lg hover:bg-orange-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-          >
-            <AlertTriangle className="w-5 h-5" />
-            <span>Review Failed Executions</span>
-          </button>
-        </div>
-      </div>
-
-      {/* Optimizations List */}
-      <div className="space-y-4">
-        {optimizations.map(optimization => (
-          <div key={optimization.id} className="bg-slate-800 rounded-xl p-6">
-            <div className="flex items-center justify-between mb-4">
-              <div className="flex items-center space-x-4">
-                {getStatusIcon(optimization.status)}
-                <div>
-                  <h3 className="text-xl font-semibold text-white">{optimization.name}</h3>
-                  <p className="text-slate-400">
-                    {optimization.resources} resources • Est. savings: ${optimization.savings}/month
-                  </p>
-                </div>
-              </div>
-              <div className="flex items-center space-x-4">
-                <span className={`px-3 py-1 rounded-full text-sm font-medium ${getStatusColor(optimization.status)}`}>
-                  {optimization.status.toUpperCase()}
-                </span>
-              </div>
-            </div>
-
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-4">
-              <div>
-                <p className="text-slate-400 text-sm">Playbook</p>
-                <code className="text-blue-400 font-mono text-sm">{optimization.playbook}</code>
-              </div>
-              <div>
-                <p className="text-slate-400 text-sm">Duration</p>
-                <p className="text-white">{optimization.duration}</p>
-              </div>
-              <div>
-                <p className="text-slate-400 text-sm">
-                  {optimization.status === 'completed' ? 'Completed' : optimization.status === 'running' ? 'Started' : 'Scheduled'}
-                </p>
-                <p className="text-white">
-                  {optimization.status === 'completed' && optimization.completedAt
-                    ? optimization.completedAt
-                    : optimization.startedAt || 'Pending'}
-                </p>
-              </div>
-            </div>
-
-            {optimization.error && (
-              <div className="bg-red-900/20 border border-red-500/30 rounded-lg p-4 mb-4">
-                <div className="flex items-center space-x-2 mb-2">
-                  <XCircle className="w-5 h-5 text-red-400" />
-                  <span className="text-red-400 font-medium">Execution Failed</span>
-                </div>
-                <p className="text-red-300 text-sm">{optimization.error}</p>
-              </div>
-            )}
-
-            {optimization.status === 'running' && (
-              <div className="bg-blue-900/20 border border-blue-500/30 rounded-lg p-4 mb-4">
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center space-x-2">
-                    <Play className="w-5 h-5 text-blue-400 animate-pulse" />
-                    <span className="text-blue-400 font-medium">Execution in Progress</span>
-                  </div>
-                  <div className="flex items-center space-x-2">
-                    <div className="w-32 bg-slate-700 rounded-full h-2">
-                      <div className="bg-blue-400 h-2 rounded-full w-2/3"></div>
-                    </div>
-                    <span className="text-blue-400 text-sm">67%</span>
-                  </div>
-                </div>
-              </div>
-            )}
-
-            <div className="flex items-center justify-between">
-              <div className="flex items-center space-x-4">
-                {optimization.status === 'completed' && (
-                  <div className="flex items-center space-x-2 text-green-400">
-                    <CheckCircle className="w-4 h-4" />
-                    <span className="text-sm">Savings achieved: ${optimization.savings}/month</span>
-                  </div>
-                )}
-              </div>
-              <div className="flex items-center space-x-2">
-                <button className="px-4 py-2 bg-slate-700 text-white rounded-lg hover:bg-slate-600 transition-colors">
-                  View Details
-                </button>
-                {optimization.status === 'pending' && (
-                  <button 
-                    disabled
-                    title={COMING_SOON}
-                    className="flex items-center space-x-2 px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-                  >
-                    <span>Execute Now</span>
-                  </button>
-                )}
-                {optimization.status === 'failed' && (
-                  <button 
-                    disabled
-                    title={COMING_SOON}
-                    className="flex items-center space-x-2 px-4 py-2 bg-orange-600 text-white rounded-lg hover:bg-orange-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-                  >
-                    <span>Retry</span>
-                  </button>
-                )}
-              </div>
-            </div>
+      <dl className="panel grid grid-cols-2 divide-line max-lg:[&>div:nth-child(n+3)]:border-t max-lg:[&>div:nth-child(even)]:border-l lg:grid-cols-5 lg:divide-x">
+        {stats.map(m => (
+          <div key={m.label} className="border-line px-5 py-4">
+            <dt className="text-sm text-muted">{m.label}</dt>
+            <dd className={`mt-1 text-2xl font-semibold tracking-tight ${m.savings ? 'text-mint' : ''}`}>{m.value}</dd>
           </div>
         ))}
-      </div>
+      </dl>
+
+      <section aria-labelledby="exec-h" className="panel">
+        <h2 id="exec-h" className="px-5 pt-4 text-base font-semibold">Executions</h2>
+        <div className="overflow-x-auto">
+          <table className="mt-2 w-full min-w-[880px]">
+            <thead className="border-b border-line">
+              <tr>
+                <th className="th w-72 pl-5" scope="col">Optimization and playbook</th>
+                <th className="th" scope="col">Status</th>
+                <th className="th text-right" scope="col">Resources</th>
+                <th className="th whitespace-nowrap text-right" scope="col">Est. savings/month</th>
+                <th className="th" scope="col">Duration</th>
+                <th className="th" scope="col">Time</th>
+                <th className="th pr-5 text-right" scope="col">Actions</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-line">
+              {optimizations.map(o => (
+                <tr key={o.id} className="align-top">
+                  <th scope="row" className="td pl-5 text-left font-medium">
+                    {o.name}
+                    <span className="mt-0.5 block font-mono text-xs font-normal text-muted">{o.playbook}</span>
+                    {o.error && <p className="mt-1 max-w-xs text-sm font-normal text-risk">{o.error}</p>}
+                    {o.status === 'running' && (
+                      <div className="mt-2 flex max-w-xs items-center gap-3 font-normal">
+                        <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-white/10" role="img" aria-label="Progress 67%, sample value">
+                          <div className="bar-fill h-full rounded-full bg-ember" style={{ width: '67%' }} />
+                        </div>
+                        <span className="text-sm text-muted">67%</span>
+                      </div>
+                    )}
+                  </th>
+                  <td className="td">
+                    <span className={`rounded px-1.5 py-0.5 text-xs font-medium ${statusStyle[o.status]}`}>{statusLabel(o.status)}</span>
+                  </td>
+                  <td className="td text-right">{o.resources}</td>
+                  <td className={`td text-right ${o.status === 'completed' ? 'font-medium text-mint' : ''}`}>{o.savings}</td>
+                  <td className="td whitespace-nowrap">{o.duration}</td>
+                  <td className="td whitespace-nowrap">
+                    <span className="block text-xs text-muted">{timeLabel(o)}</span>
+                    {timeValue(o)}
+                  </td>
+                  <td className="td pr-5">
+                    <div className="flex justify-end gap-2 whitespace-nowrap">
+                      <button className="btn btn-quiet">View details</button>
+                      {o.status === 'pending' && (
+                        <button disabled title={COMING_SOON} className="btn btn-primary">Execute now</button>
+                      )}
+                      {o.status === 'failed' && (
+                        <button disabled title={COMING_SOON} className="btn btn-quiet">Retry</button>
+                      )}
+                    </div>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        <p className="border-t border-line px-5 py-3 text-sm text-muted">Execute and retry are not connected to the backend yet.</p>
+      </section>
+
+      <section aria-labelledby="bulk-h" className="panel flex flex-wrap items-center gap-x-6 gap-y-3 px-5 py-4">
+        <div className="min-w-0 flex-1 basis-64">
+          <h2 id="bulk-h" className="text-base font-semibold">Bulk actions</h2>
+          <p className="text-sm text-muted">{COMING_SOON}.</p>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          {['Execute all safe optimizations', 'Approve pending actions', 'Review failed executions'].map(label => (
+            <button key={label} disabled title={COMING_SOON} className="btn btn-quiet">{label}</button>
+          ))}
+        </div>
+      </section>
     </div>
   );
 };
