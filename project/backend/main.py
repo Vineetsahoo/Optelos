@@ -44,7 +44,10 @@ app = FastAPI(
 @app.middleware("http")
 async def log_unhandled_errors(request: Request, call_next):
     try:
-        return await call_next(request)
+        response = await call_next(request)
+        if request.method != "GET" and response.status_code < 400:
+            save_state()
+        return response
     except Exception:
         error_id = uuid.uuid4().hex[:8]
         logger.exception("Unhandled error %s on %s %s", error_id, request.method, request.url.path)
@@ -76,17 +79,12 @@ class CloudCredentials(BaseModel):
     project_id: Optional[str] = None
     region: str = Field(..., description="Default region")
     is_active: bool = True
-    
-    class Config:
-        json_schema_extra = {
-            "example": {
-                "provider": "aws",
-                "access_key": "AKIA...",
-                "secret_key": "...",
-                "region": "us-east-1",
-                "is_active": True
-            }
+
+    model_config = {
+        "json_schema_extra": {
+            "example": {"provider": "aws", "access_key": "AKIA...", "secret_key": "...", "region": "us-east-1"}
         }
+    }
 
 class CloudResource(BaseModel):
     id: str
@@ -103,10 +101,6 @@ class CloudResource(BaseModel):
     last_modified: datetime
     metadata: Dict[str, Any] = {}
     
-    class Config:
-        json_encoders = {
-            datetime: lambda v: v.isoformat()
-        }
 
 class AIRecommendation(BaseModel):
     id: str
@@ -124,10 +118,6 @@ class AIRecommendation(BaseModel):
     created_at: datetime
     status: str = "pending"
     
-    class Config:
-        json_encoders = {
-            datetime: lambda v: v.isoformat()
-        }
 
 class PlaybookExecution(BaseModel):
     id: str
@@ -142,10 +132,6 @@ class PlaybookExecution(BaseModel):
     approved_by: Optional[str] = None
     error: Optional[str] = None
     
-    class Config:
-        json_encoders = {
-            datetime: lambda v: v.isoformat()
-        }
 
 class Alert(BaseModel):
     id: str
@@ -159,10 +145,6 @@ class Alert(BaseModel):
     resolved_at: Optional[datetime] = None
     metadata: Dict[str, Any] = {}
     
-    class Config:
-        json_encoders = {
-            datetime: lambda v: v.isoformat()
-        }
 
 # Authentication models
 class User(BaseModel):
@@ -175,10 +157,6 @@ class User(BaseModel):
     last_login_at: Optional[datetime] = None
     is_active: bool = True
     
-    class Config:
-        json_encoders = {
-            datetime: lambda v: v.isoformat()
-        }
 
 class UserCreate(BaseModel):
     email: str = Field(..., min_length=3)
@@ -208,10 +186,6 @@ class CostMetric(BaseModel):
     utilization: float
     resource_count: int
     
-    class Config:
-        json_encoders = {
-            datetime: lambda v: v.isoformat()
-        }
 
 class AnsiblePlaybook(BaseModel):
     id: str
@@ -222,10 +196,6 @@ class AnsiblePlaybook(BaseModel):
     updated_at: datetime
     created_by: str
     
-    class Config:
-        json_encoders = {
-            datetime: lambda v: v.isoformat()
-        }
 
 # In-memory storage (replace with database in production)
 class DataStore:
@@ -459,8 +429,18 @@ class DataStore:
         ]
     
     def _hash_password(self, password: str) -> str:
-        """Hash password using SHA-256 (use bcrypt in production)"""
-        return hashlib.sha256(password.encode()).hexdigest()
+        """Salted scrypt hash, stored as 'scrypt$<salt>$<hash>'"""
+        salt = secrets.token_bytes(16)
+        return f"scrypt${salt.hex()}${hashlib.scrypt(password.encode(), salt=salt, n=2**14, r=8, p=1).hex()}"
+
+    @staticmethod
+    def _verify_password(password: str, stored: str) -> bool:
+        try:
+            _, salt, digest = stored.split("$")
+            check = hashlib.scrypt(password.encode(), salt=bytes.fromhex(salt), n=2**14, r=8, p=1)
+        except ValueError:
+            return False
+        return secrets.compare_digest(check.hex(), digest)
     
     def _get_downsize_playbook_content(self) -> str:
         return """---
@@ -545,22 +525,68 @@ PROVIDERS = ["aws", "azure", "gcp", "digitalocean"]
 
 # Authentication utilities
 # shortcut: opaque tokens kept in memory, lost on restart; switch to signed JWTs when there is a real DB
-active_tokens: Dict[str, tuple] = {}  # token -> (email, expires_at)
+active_tokens: Dict[str, tuple] = {}  # sha256(token) -> (email, expires_at); only hashes are stored or saved
+
+def _token_key(token: str) -> str:
+    return hashlib.sha256(token.encode()).hexdigest()
+
+# --- Persistence ---------------------------------------------------------------------------
+# State is saved to one JSON file after every successful write request and loaded at start-up, so a
+# restart keeps users, sessions, recommendations and executions. DATA_FILE="" turns it off (tests).
+# shortcut: a single JSON file, not a database; move to SQLite/Postgres before running more than one worker.
+DATA_FILE = os.getenv("DATA_FILE", os.path.join(os.path.dirname(os.path.abspath(__file__)), "data.json"))
+_LISTS = {"resources": CloudResource, "recommendations": AIRecommendation, "executions": PlaybookExecution,
+          "alerts": Alert, "playbooks": AnsiblePlaybook}
+
+def save_state() -> None:
+    if not DATA_FILE:
+        return
+    state = {name: [m.model_dump(mode="json") for m in getattr(data_store, name)] for name in _LISTS}
+    state["users"] = {k: u.model_dump(mode="json") for k, u in data_store.users.items()}
+    state["user_passwords"] = data_store.user_passwords
+    # Provider secrets are never written to disk; only which providers are connected and their region
+    state["credentials"] = {k: c.model_dump(mode="json", include={"provider", "region", "is_active"}) for k, c in data_store.credentials.items()}
+    state["tokens"] = {k: [email, exp.isoformat()] for k, (email, exp) in active_tokens.items()}
+    tmp = DATA_FILE + ".tmp"
+    with open(tmp, "w") as f:
+        json.dump(state, f)
+    os.replace(tmp, DATA_FILE)  # atomic: a crash mid-write cannot leave a half-written file
+
+def load_state() -> None:
+    if not DATA_FILE or not os.path.exists(DATA_FILE):
+        return
+    try:
+        with open(DATA_FILE) as f:
+            state = json.load(f)
+        loaded = {name: [model.model_validate(x) for x in state[name]] for name, model in _LISTS.items()}
+        users = {k: User.model_validate(u) for k, u in state["users"].items()}
+        creds = {k: CloudCredentials.model_validate(c) for k, c in state["credentials"].items()}
+        tokens = {k: (email, datetime.fromisoformat(exp)) for k, (email, exp) in state["tokens"].items()}
+    except Exception:
+        logger.exception("Could not read %s; starting from the built-in sample data", DATA_FILE)
+        return
+    for name, items in loaded.items():
+        setattr(data_store, name, items)
+    data_store.users, data_store.credentials, data_store.user_passwords = users, creds, state["user_passwords"]
+    active_tokens.update(tokens)
+    logger.info("Loaded saved state from %s", DATA_FILE)
+
+load_state()
 
 def create_access_token(user: User) -> str:
     """Create an opaque random token; nothing in it can be forged or edited by the client"""
     token = secrets.token_urlsafe(32)
-    active_tokens[token] = (user.email, datetime.now() + timedelta(hours=24))
+    active_tokens[_token_key(token)] = (user.email, datetime.now() + timedelta(hours=24))
     return token
 
 def verify_token(token: str) -> Optional[User]:
     """Verify access token and return user"""
-    entry = active_tokens.get(token)
+    entry = active_tokens.get(_token_key(token))
     if not entry:
         return None
     email, expires_at = entry
     if datetime.now() > expires_at:
-        active_tokens.pop(token, None)
+        active_tokens.pop(_token_key(token), None)
         return None
     user = data_store.users.get(email)
     return user if user and user.is_active else None
@@ -610,7 +636,7 @@ async def login(user_login: UserLogin):
         raise HTTPException(status_code=401, detail="Invalid email or password")
     
     stored_password = data_store.user_passwords.get(email)
-    if not stored_password or not secrets.compare_digest(stored_password, data_store._hash_password(user_login.password)):
+    if not stored_password or not data_store._verify_password(user_login.password, stored_password):
         raise HTTPException(status_code=401, detail="Invalid email or password")
     
     if not user.is_active:
@@ -657,7 +683,7 @@ async def get_current_user_profile(current_user: User = Depends(get_current_user
 async def logout(credentials: Optional[HTTPAuthorizationCredentials] = Depends(HTTPBearer(auto_error=False))):
     """Logout user and revoke the token server-side"""
     if credentials:
-        active_tokens.pop(credentials.credentials, None)
+        active_tokens.pop(_token_key(credentials.credentials), None)
     return {"message": "Logged out successfully"}
 
 ROLES = ["admin", "manager", "analyst", "viewer"]
@@ -789,7 +815,7 @@ async def generate_recommendations(
     # Broadcast new recommendation
     await manager.broadcast({
         "type": "new_recommendation",
-        "recommendation": new_recommendation.dict(),
+        "recommendation": new_recommendation.model_dump(mode="json"),
         "timestamp": datetime.now().isoformat()
     })
     
@@ -825,19 +851,34 @@ async def apply_recommendation(
     # Broadcast execution started
     await manager.broadcast({
         "type": "execution_started",
-        "execution": execution.dict(),
+        "execution": execution.model_dump(mode="json"),
         "timestamp": datetime.now().isoformat()
     })
     
     return {"message": "Recommendation applied", "execution_id": execution.id}
 
 # Playbook Executions
+# The demo has no real runner: an execution is "completed" EXECUTION_SECONDS after it starts.
+EXECUTION_SECONDS = float(os.getenv("EXECUTION_SECONDS", "5"))
+
+def settle_executions() -> None:
+    now = datetime.now()
+    for e in data_store.executions:
+        if e.status == "running" and e.started_at and (now - e.started_at).total_seconds() >= EXECUTION_SECONDS:
+            e.status = "completed"
+            e.completed_at = e.started_at + timedelta(seconds=EXECUTION_SECONDS)
+            e.duration = round(EXECUTION_SECONDS)
+            rec = next((r for r in data_store.recommendations
+                        if r.playbook_template == e.playbook_id and r.resource_ids == e.resources_affected), None)
+            e.actual_savings = rec.impact if rec else None
+
 @app.get("/api/executions", response_model=List[PlaybookExecution])
 async def get_executions(
     status: Optional[str] = None,
     current_user: User = Depends(get_current_user)
 ):
     """Get playbook executions with optional status filtering"""
+    settle_executions()
     executions = data_store.executions
     
     if status:
@@ -851,6 +892,7 @@ async def get_execution(
     current_user: User = Depends(get_current_user)
 ):
     """Get specific execution by ID"""
+    settle_executions()
     execution = next((e for e in data_store.executions if e.id == execution_id), None)
     if not execution:
         raise HTTPException(status_code=404, detail="Execution not found")
@@ -1134,6 +1176,7 @@ async def generate_playbook(
 @app.get("/api/dashboard/overview")
 async def get_dashboard_overview(current_user: User = Depends(get_current_user)):
     """Get dashboard overview data"""
+    settle_executions()
     total_cost = sum(r.cost for r in data_store.resources)
     total_resources = len(data_store.resources)
     pending_recommendations = len([r for r in data_store.recommendations if r.status == "pending"])
@@ -1142,6 +1185,11 @@ async def get_dashboard_overview(current_user: User = Depends(get_current_user))
     # Calculate potential savings
     potential_savings = sum(r.impact for r in data_store.recommendations if r.status == "pending")
     
+    # Share of identified monthly savings that has been applied (100 when there is nothing to apply)
+    applied = sum(r.impact for r in data_store.recommendations if r.status != "pending")
+    total_identified = applied + potential_savings
+    optimization_score = round(100 * applied / total_identified, 1) if total_identified else 100.0
+
     # Resource breakdown by provider
     provider_breakdown = {}
     for resource in data_store.resources:
@@ -1156,7 +1204,7 @@ async def get_dashboard_overview(current_user: User = Depends(get_current_user))
         "pending_recommendations": pending_recommendations,
         "running_executions": running_executions,
         "potential_monthly_savings": round(potential_savings, 2),
-        "optimization_score": round(random.uniform(75, 95), 1),
+        "optimization_score": optimization_score,
         "provider_breakdown": provider_breakdown,
         "recent_alerts": len([a for a in data_store.alerts if a.resolved_at is None])
     }
@@ -1190,7 +1238,7 @@ async def update_user(
     if not target_user:
         raise HTTPException(status_code=404, detail="User not found")
     
-    changes = updates.dict(exclude_unset=True)
+    changes = updates.model_dump(exclude_unset=True)
     is_admin = current_user.role == "admin"
     if "role" in changes:
         if changes["role"] not in ROLES:
@@ -1266,7 +1314,7 @@ async def generate_periodic_alerts():
                 
                 await manager.broadcast({
                     "type": "alert_created",
-                    "alert": alert.dict(),
+                    "alert": alert.model_dump(mode="json"),
                     "timestamp": datetime.now().isoformat()
                 })
                 

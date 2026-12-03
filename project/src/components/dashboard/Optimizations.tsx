@@ -1,165 +1,143 @@
-import React from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { apiService } from '../../services/apiService';
 import { PageHeader } from '../ui/PageHeader';
 
-// shortcut: these actions have no backend endpoint yet; enable them once main.py implements them
-const COMING_SOON = 'Coming soon: not connected to the backend yet';
+interface Execution {
+  id: string;
+  playbook_id: string;
+  status: string;
+  started_at: string | null;
+  completed_at: string | null;
+  duration: number | null;
+  resources_affected: string[];
+  actual_savings: number | null;
+  triggered_by: string;
+  approved_by: string | null;
+  error: string | null;
+}
+
+const POLL_MS = 3000;
+const dateTime = new Intl.DateTimeFormat('en-US', { dateStyle: 'medium', timeStyle: 'medium' });
+const money = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' });
+const STATUS_TONE: Record<string, string> = { running: 'text-warn', completed: 'text-mint', failed: 'text-risk' };
+
+const formatDuration = (s: number) => {
+  if (s < 60) return `${Math.round(s)} s`;
+  const m = Math.floor(s / 60);
+  return `${m} min ${Math.round(s % 60)} s`;
+};
+
+const durationOf = (e: Execution) => {
+  if (e.duration != null) return formatDuration(e.duration);
+  if (e.started_at && e.completed_at) return formatDuration((new Date(e.completed_at).getTime() - new Date(e.started_at).getTime()) / 1000);
+  return '—';
+};
+
+const when = (v: string | null) => (v ? dateTime.format(new Date(v)) : '—');
 
 export const Optimizations: React.FC = () => {
-  const optimizations = [
-    {
-      id: 1,
-      name: 'Scale Down Development Instances',
-      status: 'completed',
-      startedAt: '2024-01-15 14:30',
-      completedAt: '2024-01-15 14:45',
-      savings: '$892',
-      playbook: 'scale-down-dev-instances.yml',
-      resources: 12,
-      duration: '15 minutes'
-    },
-    {
-      id: 2,
-      name: 'Cleanup Unused EBS Volumes',
-      status: 'running',
-      startedAt: '2024-01-15 15:00',
-      completedAt: null,
-      savings: '$1,247',
-      playbook: 'cleanup-unused-volumes.yml',
-      resources: 47,
-      duration: '8 minutes'
-    },
-    {
-      id: 3,
-      name: 'Optimize RDS Instance Sizing',
-      status: 'pending',
-      startedAt: null,
-      completedAt: null,
-      savings: '$1,234',
-      playbook: 'optimize-rds-sizing.yml',
-      resources: 5,
-      duration: '25 minutes'
-    },
-    {
-      id: 4,
-      name: 'Remove Orphaned Load Balancers',
-      status: 'failed',
-      startedAt: '2024-01-15 13:15',
-      completedAt: '2024-01-15 13:20',
-      savings: '$156',
-      playbook: 'remove-orphaned-elb.yml',
-      resources: 3,
-      duration: '5 minutes',
-      error: 'Dependency check failed: Load balancer still has active targets'
+  const [executions, setExecutions] = useState<Execution[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const [filter, setFilter] = useState('all');
+
+  const load = useCallback(async () => {
+    try {
+      setExecutions((await apiService.getExecutions()) as Execution[]);
+      setError('');
+    } catch {
+      setError("Couldn't load executions. Check that the backend is running, then reload.");
+    } finally {
+      setLoading(false);
     }
-  ];
+  }, []);
 
-  const statusStyle: Record<string, string> = {
-    completed: 'bg-mint/10 text-mint',
-    running: 'bg-ember/10 text-ember',
-    pending: 'bg-warn/15 text-warn',
-    failed: 'bg-risk/15 text-risk',
-  };
-  const statusLabel = (status: string) => status[0].toUpperCase() + status.slice(1);
+  useEffect(() => { load(); }, [load]);
 
-  const timeLabel = (o: (typeof optimizations)[number]) =>
-    o.status === 'completed' ? 'Completed' : o.status === 'running' ? 'Started' : o.status === 'failed' ? 'Failed' : 'Scheduled';
-  const timeValue = (o: (typeof optimizations)[number]) =>
-    o.status === 'completed' || o.status === 'failed' ? o.completedAt ?? '' : o.startedAt || 'Not started';
+  const anyRunning = executions.some((e) => e.status === 'running');
+  useEffect(() => {
+    if (!anyRunning) return;
+    const t = setInterval(load, POLL_MS);
+    return () => clearInterval(t);
+  }, [anyRunning, load]);
 
-  const count = (s: string) => optimizations.filter(o => o.status === s).length;
-  const stats = [
-    { label: 'Executions', value: String(optimizations.length) },
-    { label: 'Completed', value: String(count('completed')) },
-    { label: 'Running', value: String(count('running')) },
-    { label: 'Failed', value: String(count('failed')) },
-    { label: 'Est. monthly savings, all', value: '$3,529', savings: true },
-  ];
+  const rows = useMemo(() => executions.filter((e) => filter === 'all' || e.status === filter), [executions, filter]);
+  const count = (s: string) => executions.filter((e) => e.status === s).length;
 
   return (
-    <div className="space-y-6">
-      <PageHeader title="Optimization executions" description="Track automated cost optimization playbooks.">
-        <span className="text-sm text-muted">Execution data is sample data</span>
-      </PageHeader>
+    <div>
+      <PageHeader title="Optimizations" description="Executions created when a recommendation is applied. A running execution finishes on its own after a few seconds." />
 
-      <dl className="panel grid grid-cols-2 divide-line max-lg:[&>div:nth-child(n+3)]:border-t max-lg:[&>div:nth-child(even)]:border-l lg:grid-cols-5 lg:divide-x">
-        {stats.map(m => (
-          <div key={m.label} className="border-line px-5 py-4">
-            <dt className="text-sm text-muted">{m.label}</dt>
-            <dd className={`mt-1 text-2xl font-semibold tracking-tight ${m.savings ? 'text-mint' : ''}`}>{m.value}</dd>
+      <dl className="panel grid grid-cols-3 divide-x divide-line overflow-hidden">
+        {[['Running', count('running'), 'text-warn'], ['Completed', count('completed'), 'text-mint'], ['Failed', count('failed'), 'text-risk']].map(([label, n, tone]) => (
+          <div key={label as string} className="px-5 py-4">
+            <dt className="text-sm text-muted">{label}</dt>
+            <dd className={`mt-1 font-display text-3xl font-semibold tracking-tight ${n ? tone : ''}`}>{n}</dd>
           </div>
         ))}
       </dl>
 
-      <section aria-labelledby="exec-h" className="panel">
-        <h2 id="exec-h" className="px-5 pt-4 text-base font-semibold">Executions</h2>
-        <div className="overflow-x-auto">
-          <table className="mt-2 w-full min-w-[880px]">
-            <thead className="border-b border-line">
-              <tr>
-                <th className="th w-72 pl-5" scope="col">Optimization and playbook</th>
-                <th className="th" scope="col">Status</th>
-                <th className="th text-right" scope="col">Resources</th>
-                <th className="th whitespace-nowrap text-right" scope="col">Est. savings/month</th>
-                <th className="th" scope="col">Duration</th>
-                <th className="th" scope="col">Time</th>
-                <th className="th pr-5 text-right" scope="col">Actions</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-line">
-              {optimizations.map(o => (
-                <tr key={o.id} className="align-top">
-                  <th scope="row" className="td pl-5 text-left font-medium">
-                    {o.name}
-                    <span className="mt-0.5 block font-mono text-xs font-normal text-muted">{o.playbook}</span>
-                    {o.error && <p className="mt-1 max-w-xs text-sm font-normal text-risk">{o.error}</p>}
-                    {o.status === 'running' && (
-                      <div className="mt-2 flex max-w-xs items-center gap-3 font-normal">
-                        <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-white/10" role="img" aria-label="Progress 67%, sample value">
-                          <div className="bar-fill h-full rounded-full bg-ember" style={{ width: '67%' }} />
-                        </div>
-                        <span className="text-sm text-muted">67%</span>
-                      </div>
-                    )}
-                  </th>
-                  <td className="td">
-                    <span className={`rounded px-1.5 py-0.5 text-xs font-medium ${statusStyle[o.status]}`}>{statusLabel(o.status)}</span>
-                  </td>
-                  <td className="td text-right">{o.resources}</td>
-                  <td className={`td text-right ${o.status === 'completed' ? 'font-medium text-mint' : ''}`}>{o.savings}</td>
-                  <td className="td whitespace-nowrap">{o.duration}</td>
-                  <td className="td whitespace-nowrap">
-                    <span className="block text-xs text-muted">{timeLabel(o)}</span>
-                    {timeValue(o)}
-                  </td>
-                  <td className="td pr-5">
-                    <div className="flex justify-end gap-2 whitespace-nowrap">
-                      <button className="btn btn-quiet">View details</button>
-                      {o.status === 'pending' && (
-                        <button disabled title={COMING_SOON} className="btn btn-primary">Execute now</button>
-                      )}
-                      {o.status === 'failed' && (
-                        <button disabled title={COMING_SOON} className="btn btn-quiet">Retry</button>
-                      )}
-                    </div>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-        <p className="border-t border-line px-5 py-3 text-sm text-muted">Execute and retry are not connected to the backend yet.</p>
-      </section>
+      <div className="mt-6 flex flex-wrap items-center gap-3">
+        <label htmlFor="exec-status" className="sr-only">Status</label>
+        <select
+          id="exec-status" value={filter} onChange={(e) => setFilter(e.target.value)}
+          className="rounded-full border border-line bg-surface px-4 py-2.5 text-sm text-fg focus:border-ember focus:outline-none"
+        >
+          <option value="all">All statuses</option>
+          <option value="running">Running</option>
+          <option value="completed">Completed</option>
+          <option value="failed">Failed</option>
+        </select>
+        <p role="status" aria-live="polite" className="text-sm text-muted">{anyRunning ? 'Refreshing every 3 seconds while an execution is running…' : ''}</p>
+      </div>
 
-      <section aria-labelledby="bulk-h" className="panel flex flex-wrap items-center gap-x-6 gap-y-3 px-5 py-4">
-        <div className="min-w-0 flex-1 basis-64">
-          <h2 id="bulk-h" className="text-base font-semibold">Bulk actions</h2>
-          <p className="text-sm text-muted">{COMING_SOON}.</p>
-        </div>
-        <div className="flex flex-wrap gap-2">
-          {['Execute all safe optimizations', 'Approve pending actions', 'Review failed executions'].map(label => (
-            <button key={label} disabled title={COMING_SOON} className="btn btn-quiet">{label}</button>
-          ))}
-        </div>
+      <section aria-label="Executions" className="panel mt-4 overflow-hidden">
+        {error ? (
+          <p role="alert" className="px-5 py-6 text-sm text-risk">{error}</p>
+        ) : loading ? (
+          <p className="px-5 py-6 text-sm text-muted">Loading…</p>
+        ) : rows.length === 0 ? (
+          <p className="px-5 py-6 text-sm text-muted">
+            {executions.length === 0 ? 'No executions yet. Apply a recommendation to start one.' : 'No executions with this status.'}
+          </p>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[860px]">
+              <thead className="border-b border-line">
+                <tr>
+                  <th className="th pl-5" scope="col">Playbook</th>
+                  <th className="th" scope="col">Status</th>
+                  <th className="th" scope="col">Started</th>
+                  <th className="th" scope="col">Completed</th>
+                  <th className="th" scope="col">Duration</th>
+                  <th className="th" scope="col">Resources</th>
+                  <th className="th" scope="col">Approved by</th>
+                  <th className="th pr-5 text-right" scope="col">Savings</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-line">
+                {rows.map((e) => (
+                  <tr key={e.id}>
+                    <th scope="row" className="td pl-5 text-left font-normal">
+                      <p className="font-mono text-xs">{e.playbook_id}</p>
+                      <p className="font-mono text-xs text-muted">{e.id}</p>
+                    </th>
+                    <td className="td">
+                      <span className={`font-medium ${STATUS_TONE[e.status] ?? ''}`}>{e.status}</span>
+                      {e.error && <p className="mt-1 max-w-xs text-xs text-risk">{e.error}</p>}
+                    </td>
+                    <td className="td whitespace-nowrap text-muted">{when(e.started_at)}</td>
+                    <td className="td whitespace-nowrap text-muted">{when(e.completed_at)}</td>
+                    <td className="td whitespace-nowrap">{durationOf(e)}</td>
+                    <td className="td">{e.resources_affected.length}</td>
+                    <td className="td text-muted">{e.approved_by ?? '—'}</td>
+                    <td className="td pr-5 text-right">{e.actual_savings != null ? money.format(e.actual_savings) : '—'}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
       </section>
     </div>
   );

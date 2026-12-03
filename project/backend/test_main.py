@@ -164,3 +164,69 @@ def test_unhandled_error_is_logged_and_keeps_cors_headers(caplog):
     assert "Internal server error (id " in r.json()["detail"]
     assert r.headers["access-control-allow-origin"] == "http://localhost:3000"
     assert "kaboom" in caplog.text
+
+
+def test_passwords_are_salted_scrypt():
+    from main import data_store
+
+    hashes = list(data_store.user_passwords.values())
+    assert all(h.startswith("scrypt$") for h in hashes)
+    assert data_store._hash_password("same") != data_store._hash_password("same")  # random salt
+    assert data_store._verify_password("pw", data_store._hash_password("pw"))
+    assert not data_store._verify_password("nope", data_store._hash_password("pw"))
+    assert not data_store._verify_password("pw", "garbage")
+
+
+def test_execution_runs_then_completes(monkeypatch):
+    import main
+
+    h = login()
+    monkeypatch.setattr(main, "EXECUTION_SECONDS", 3600)
+    rec_id = next(r["id"] for r in client.get("/api/recommendations", headers=h).json() if r["status"] == "pending")
+    exec_id = client.post(f"/api/recommendations/{rec_id}/apply", headers=h).json()["execution_id"]
+    assert client.get(f"/api/executions/{exec_id}", headers=h).json()["status"] == "running"
+    monkeypatch.setattr(main, "EXECUTION_SECONDS", 0)
+    done = client.get(f"/api/executions/{exec_id}", headers=h).json()
+    assert done["status"] == "completed" and done["completed_at"] and done["duration"] == 0
+    assert done["actual_savings"] is not None
+
+
+def test_optimization_score_is_stable_and_rises_when_applied():
+    h = login()
+    score = lambda: client.get("/api/dashboard/overview", headers=h).json()["optimization_score"]
+    first = score()
+    assert score() == first
+    rec_id = next(r["id"] for r in client.get("/api/recommendations", headers=h).json() if r["status"] == "pending")
+    client.post(f"/api/recommendations/{rec_id}/apply", headers=h)
+    assert score() > first
+
+
+def test_state_survives_a_restart_without_storing_secrets(monkeypatch, tmp_path):
+    import main
+
+    monkeypatch.setattr(main, "DATA_FILE", str(tmp_path / "state.json"))
+    creds = {"email": "persist@x.com", "name": "P", "password": "pw123456"}
+    client.post("/api/auth/register", json=creds)
+    h = login(creds["email"], creds["password"])
+    admin = login()
+    client.post("/api/providers/aws/connect", json={"provider": "aws", "region": "r1", "secret_key": "TOPSECRET"}, headers=admin)
+    raw = (tmp_path / "state.json").read_text()
+    assert "TOPSECRET" not in raw
+    assert h["Authorization"].split()[1] not in raw  # only token hashes are saved
+
+    # "restart": forget everything in memory, then load from the file
+    main.data_store.users.clear(); main.data_store.user_passwords.clear(); main.active_tokens.clear()
+    main.load_state()
+    assert client.get("/api/auth/me", headers=h).json()["email"] == "persist@x.com"
+    assert login(creds["email"], creds["password"])
+    assert main.data_store.credentials["aws"].secret_key is None
+
+
+def test_corrupt_state_file_does_not_stop_start_up(monkeypatch, tmp_path):
+    import main
+
+    bad = tmp_path / "bad.json"
+    bad.write_text("{not json")
+    monkeypatch.setattr(main, "DATA_FILE", str(bad))
+    main.load_state()  # logs and keeps the built-in data
+    assert client.get("/api/resources", headers=login()).status_code == 200
