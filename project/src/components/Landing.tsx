@@ -2,7 +2,7 @@ import { useLayoutEffect, useRef } from 'react';
 import gsap from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
 import { ArrowUpRight } from 'lucide-react';
-import { Logo } from './ui/Logo';
+import { Wordmark } from './ui/Wordmark';
 
 gsap.registerPlugin(ScrollTrigger);
 
@@ -136,9 +136,7 @@ export function Landing({ onEnter }: { onEnter: () => void }) {
 
       <header data-nav className="fixed inset-x-0 top-4 z-50 flex justify-center px-4">
         <nav aria-label="Primary" className="flex items-center gap-1 rounded-full border border-line bg-void/70 p-1.5 pl-4 backdrop-blur-xl">
-          <span className="mr-3 flex items-center gap-2 font-display text-base font-semibold tracking-tight">
-            <Logo className="h-4 w-4 text-ember" /> Optelos
-          </span>
+          <span className="mr-3 flex items-center text-ember"><Wordmark className="h-4" /></span>
           <a href="#how" className="hidden rounded-full px-3 py-1.5 text-sm text-muted transition-colors hover:text-fg sm:block">How it works</a>
           <a href="#found" className="hidden rounded-full px-3 py-1.5 text-sm text-muted transition-colors hover:text-fg sm:block">What it finds</a>
           <button onClick={onEnter} className="btn btn-primary ml-1 px-4 py-1.5">Sign in</button>

@@ -2,7 +2,7 @@ import React from 'react';
 import { BarChart3, Cloud, Settings, Zap, Monitor, FileText, Brain, TrendingUp, LogOut } from 'lucide-react';
 import { User as UserType } from '../types';
 import { apiService } from '../services/apiService';
-import { Logo } from './ui/Logo';
+import { Wordmark } from './ui/Wordmark';
 
 interface SidebarProps {
   activeSection: string;
@@ -38,10 +38,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ activeSection, onSectionChange
   <aside className="shrink-0 border-line bg-void text-fg md:w-60 md:border-r">
   <div className="flex flex-col md:sticky md:top-0 md:h-dvh">
     <div className="flex items-center justify-between px-5 py-4 md:py-6">
-      <div className="flex items-center gap-2.5">
-        <Logo className="h-5 w-5" />
-        <span className="text-base font-semibold tracking-tight">Optelos</span>
-      </div>
+      <div className="text-ember"><Wordmark className="h-5" /></div>
       <button onClick={signOut} className="btn text-muted hover:text-fg md:hidden" aria-label="Sign out">
         <LogOut className="h-4 w-4" aria-hidden="true" />
       </button>

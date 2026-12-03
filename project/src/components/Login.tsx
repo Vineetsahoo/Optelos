@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Logo } from './ui/Logo';
+import { Wordmark } from './ui/Wordmark';
 import { login } from '../services/authService';
 import { User } from '../types';
 
@@ -38,8 +38,8 @@ export function LoginScreen({ onLogin, onBack }: { onLogin: (user: User) => void
           <div className="drift-a absolute -bottom-1/4 -left-1/4 h-[80%] w-[110%] rounded-full bg-[radial-gradient(circle,#FFB454,rgba(255,180,84,0))] opacity-80" />
           <div className="drift-b absolute -right-1/4 -top-1/4 h-[70%] w-[90%] rounded-full bg-[radial-gradient(circle,#B8330A,rgba(184,51,10,0))] opacity-70" />
         </div>
-        <button onClick={onBack} className="flex items-center gap-2.5 self-start font-display text-lg font-semibold tracking-tight text-void">
-          <Logo className="h-5 w-5" /> Optelos
+        <button onClick={onBack} className="self-start text-void" aria-label="Back to home">
+          <Wordmark className="h-7" />
         </button>
         <div className="text-void">
           <h1 className="max-w-md font-display text-6xl font-semibold leading-[0.95] tracking-[-0.03em]">
@@ -52,10 +52,7 @@ export function LoginScreen({ onLogin, onBack }: { onLogin: (user: User) => void
 
       <section className="flex items-center justify-center p-6">
         <div className="w-full max-w-sm">
-          <div className="mb-8 flex items-center gap-2.5 lg:hidden">
-            <Logo className="h-5 w-5" />
-            <span className="text-base font-semibold tracking-tight">Optelos</span>
-          </div>
+          <div className="mb-8 text-ember lg:hidden"><Wordmark className="h-5" /></div>
           <h2 className="font-display text-3xl font-semibold tracking-tight">Sign in</h2>
 
           <form onSubmit={handleLogin} className="mt-6 space-y-4">
