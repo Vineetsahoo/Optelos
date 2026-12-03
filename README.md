@@ -8,7 +8,7 @@ A dashboard for finding and applying cloud cost savings across AWS, Azure and Go
 
 | Part | Tools |
 |---|---|
-| Frontend | React 18, TypeScript, Vite, Tailwind CSS, Zustand, Axios |
+| Frontend | React 18, TypeScript, Vite, Tailwind CSS, GSAP, Axios |
 | Backend | Python, FastAPI, Pydantic, Uvicorn |
 
 ## Quick start
@@ -87,9 +87,8 @@ project/
 │   ├── components/
 │   │   ├── dashboard/     # One file per page (Overview, Inventory, Recommendations, ...)
 │   │   └── ui/            # Shared cards and widgets
-│   ├── services/          # apiService (HTTP client), authService, and others
-│   ├── stores/            # Zustand state
-│   ├── hooks/
+│   ├── services/          # apiService (HTTP client) and authService
+│   ├── utils/
 │   └── types/
 ├── package.json
 └── .env.example
@@ -107,7 +106,7 @@ Run these from the `project/` folder.
 | `npm run type-check` | TypeScript check |
 | `npm run backend:dev` | Start the backend (with the venv active) |
 | `npm test` | Frontend smoke test (Jest) |
-| `pytest backend/test_main.py` | Backend tests (16): auth, permissions, validation and API checks |
+| `pytest backend/test_main.py` | Backend tests (17): auth, permissions, validation and API checks |
 
 ## API
 
@@ -124,6 +123,10 @@ The backend serves interactive API docs at **http://localhost:8000/docs**. The m
 | Live updates | WebSocket at `ws://localhost:8000/ws?token=<access token>` |
 
 Every endpoint except login and register needs an `Authorization: Bearer <token>` header.
+
+## Known defects
+
+See [DEFECTS.md](DEFECTS.md) for every defect found so far, how it was fixed and what to check if something similar appears.
 
 ## Before using this in production
 

@@ -151,3 +151,16 @@ def test_websocket_requires_a_valid_token():
     token = login()["Authorization"].split()[1]
     with client.websocket_connect(f"/ws?token={token}") as ws:
         assert ws.receive_json()["type"] == "connection_established"
+
+
+def test_unhandled_error_is_logged_and_keeps_cors_headers(caplog):
+    def boom():
+        raise RuntimeError("kaboom")
+
+    app.add_api_route("/__boom", boom)
+    c = TestClient(app, raise_server_exceptions=False)
+    r = c.get("/__boom", headers={"Origin": "http://localhost:3000"})
+    assert r.status_code == 500
+    assert "Internal server error (id " in r.json()["detail"]
+    assert r.headers["access-control-allow-origin"] == "http://localhost:3000"
+    assert "kaboom" in caplog.text
