@@ -30,7 +30,7 @@ export async function login(email: string, password: string): Promise<User> {
     return user;
   } catch (error) {
     const detail = (error as { response?: { data?: { detail?: string } } })?.response?.data?.detail;
-    throw new Error(detail || (error instanceof Error ? error.message : 'Unknown error'));
+    throw new Error(detail || (error instanceof Error ? error.message : 'Unknown error'), { cause: error });
   }
 }
 

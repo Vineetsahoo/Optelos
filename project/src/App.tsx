@@ -1,5 +1,4 @@
-import { useState, useEffect, useRef } from 'react';
-import { Logo } from './components/ui/Logo';
+import { useState, useRef } from 'react';
 import { CloudDashboard } from './components/CloudDashboard';
 import { Sidebar } from './components/Sidebar';
 import { Landing } from './components/Landing';
@@ -10,8 +9,7 @@ import { User } from './types';
 
 function App() {
   const [activeSection, setActiveSection] = useState('dashboard');
-  const [isLoading, setIsLoading] = useState(true);
-  const [currentUser, setCurrentUser] = useState<User | null>(null);
+  const [currentUser, setCurrentUser] = useState<User | null>(getStoredUser);
   const [view, setView] = useState<'landing' | 'login'>('landing');
   const curtain = useRef<HTMLDivElement>(null);
 
@@ -26,22 +24,6 @@ function App() {
       .to(el, { yPercent: -100, duration: 0.55, ease: 'expo.inOut' })
       .set(el, { display: 'none' });
   };
-  useEffect(() => {
-    setCurrentUser(getStoredUser());
-    setIsLoading(false);
-  }, []);
-
-  if (isLoading) {
-    return (
-      <div className="flex min-h-screen items-center justify-center bg-void text-fg" role="status">
-        <div className="flex items-center gap-3">
-          <Logo className="h-5 w-5" />
-          <span className="text-sm text-muted">Loading…</span>
-        </div>
-      </div>
-    );
-  }
-
   // Show login screen if user is not authenticated
   if (!currentUser) {
     return (

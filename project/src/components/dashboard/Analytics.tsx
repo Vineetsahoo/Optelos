@@ -73,7 +73,6 @@ export const Analytics: React.FC = () => {
 
   useEffect(() => {
     let live = true;
-    setLoading(true);
     Promise.all([
       apiService.getCostMetrics(provider, days),
       apiService.getCostBreakdown(provider),
@@ -106,12 +105,12 @@ export const Analytics: React.FC = () => {
     <div>
       <PageHeader title="Analytics" description="Spend over time, where it goes, and what optimizations are saving.">
         <label htmlFor="an-provider" className="sr-only">Provider</label>
-        <select id="an-provider" value={provider} onChange={(e) => setProvider(e.target.value)} className={selectClass}>
+        <select id="an-provider" value={provider} onChange={(e) => { setLoading(true); setProvider(e.target.value); }} className={selectClass}>
           <option value="all">All providers</option>
           {Object.entries(PROVIDER_LABEL).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
         </select>
         <label htmlFor="an-days" className="sr-only">Time range</label>
-        <select id="an-days" value={days} onChange={(e) => setDays(Number(e.target.value))} className={selectClass}>
+        <select id="an-days" value={days} onChange={(e) => { setLoading(true); setDays(Number(e.target.value)); }} className={selectClass}>
           {[7, 30, 90].map((d) => <option key={d} value={d}>Last {d} days</option>)}
         </select>
       </PageHeader>

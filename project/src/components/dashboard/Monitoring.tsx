@@ -29,16 +29,15 @@ export const Monitoring: React.FC = () => {
   const [busyId, setBusyId] = useState('');
   const [actionError, setActionError] = useState<{ id: string; text: string } | null>(null);
 
-  const load = useCallback(async () => {
-    try {
-      setAlerts((await apiService.getAlerts()) as Alert[]);
-      setLoadError('');
-    } catch {
-      setLoadError("Couldn't load alerts. Check that the backend is running, then reload.");
-    } finally {
-      setLoading(false);
-    }
-  }, []);
+  const load = useCallback(
+    () =>
+      apiService
+        .getAlerts()
+        .then((a) => { setAlerts(a as Alert[]); setLoadError(''); })
+        .catch(() => setLoadError("Couldn't load alerts. Check that the backend is running, then reload."))
+        .finally(() => setLoading(false)),
+    [],
+  );
 
   useEffect(() => { load(); }, [load]);
 
