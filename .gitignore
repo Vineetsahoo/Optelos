@@ -15,3 +15,7 @@ venv/
 .env
 .env.*
 !.env.example
+
+# Local saved state (see DATA_FILE in backend/main.py)
+project/backend/data.json
+project/backend/data.json.tmp

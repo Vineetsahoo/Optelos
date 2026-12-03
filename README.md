@@ -13,7 +13,7 @@ A dashboard for finding and applying cloud cost savings across AWS, Azure and Go
 
 ## Quick start
 
-You need **Node.js 18+** and **Python 3.9+**. Run the backend and frontend in two terminals.
+You need **Node.js 20.19+** (or 22.12+) and **Python 3.10+**. Run the backend and frontend in two terminals.
 
 **1. Backend** (http://localhost:8000)
 
@@ -52,6 +52,8 @@ Accounts created with **Register** are always **Viewer** (read only). An admin c
 |---|---|---|
 | `VITE_API_BASE_URL` | Frontend env (see `project/.env.example`) | `http://localhost:8000/api` |
 | `CORS_ORIGINS` | Backend env, comma-separated | `http://localhost:3000,http://localhost:5173` |
+| `DATA_FILE` | Backend env: where state is saved (empty turns saving off) | `project/backend/data.json` |
+| `EXECUTION_SECONDS` | Backend env: how long a demo execution "runs" | `5` |
 
 ## Roles and permissions
 
@@ -71,9 +73,10 @@ The backend checks these on every request that changes something.
 - **Cloud Inventory:** lists the backend's resources with search and provider filter, and syncs them by provider.
 - **AI Recommendations:** loaded from the backend; you can generate new ones, view the Ansible playbook for each and apply it.
 - **Dashboard:** the top 3 open recommendations, each with a working Apply button.
+- **Monitoring, Optimizations and Analytics:** load alerts (acknowledge and resolve), executions and analytics from the backend.
 - **Playbooks and Settings:** playbooks load from the backend (view and download); providers can be connected and disconnected (managers and admins).
 
-**Not built yet.** Some buttons are greyed out with a "Coming soon" tooltip because the backend has no endpoint for them yet: 2FA, API keys, bulk "execute all safe", retrying failed optimizations, and the sample alerts on the Monitoring page. Most charts and summary numbers are also still sample data in the frontend.
+**Not built yet.** Some buttons are greyed out with a "Coming soon" tooltip because the backend has no endpoint for them yet: 2FA, API keys and bulk "execute all safe". The Analytics numbers come from the backend but are generated demo data, and applying a recommendation records an execution that completes after a few seconds without changing any real cloud resource.
 
 ## Project structure
 
@@ -106,7 +109,7 @@ Run these from the `project/` folder.
 | `npm run type-check` | TypeScript check |
 | `npm run backend:dev` | Start the backend (with the venv active) |
 | `npm test` | Frontend smoke test (Jest) |
-| `pytest backend/test_main.py` | Backend tests (17): auth, permissions, validation and API checks |
+| `pytest backend/test_main.py` | Backend tests (22): auth, permissions, validation and API checks |
 
 ## API
 
@@ -131,8 +134,5 @@ See [DEFECTS.md](DEFECTS.md) for every defect found so far, how it was fixed and
 ## Before using this in production
 
 - Connect the real cloud SDKs (boto3, Azure SDK, Google Cloud client) instead of the sample data.
-- Store users and data in a database. Right now everything lives in memory.
-- Hash passwords with bcrypt or argon2 instead of SHA-256.
+- Store users and data in a database. The demo saves everything to one JSON file (`project/backend/data.json`, set `DATA_FILE` to move it or `DATA_FILE=` to turn it off).
 - Build the endpoints behind the "Coming soon" buttons.
-- Upgrade Vite (a major-version upgrade) to fix a known security issue in its dev server.
-- Make applied executions finish (they stay "running" in the demo).
