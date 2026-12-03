@@ -1,7 +1,6 @@
 import { useState } from 'react';
 import { Logo } from './ui/Logo';
-import { useAppStore } from '../stores';
-import { AuthService } from '../services';
+import { login } from '../services/authService';
 import { User } from '../types';
 
 const demoAccounts = [
@@ -21,10 +20,7 @@ export function LoginScreen({ onLogin, onBack }: { onLogin: (user: User) => void
     setError('');
 
     try {
-      const authService = new AuthService();
-      const { user } = await authService.login(email, password);
-      useAppStore.getState().setUser(user);
-      onLogin(user);
+      onLogin(await login(email, password));
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Login failed');
     } finally {

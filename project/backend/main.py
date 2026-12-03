@@ -1,16 +1,16 @@
 # AI Cloud Cost Optimizer - Backend API
 
-from fastapi import FastAPI, HTTPException, Depends, WebSocket, WebSocketDisconnect, BackgroundTasks, Query
+from fastapi import FastAPI, HTTPException, Depends, Request, WebSocket, WebSocketDisconnect, Query
+from fastapi.responses import JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from pydantic import BaseModel, Field
-from typing import List, Optional, Dict, Any, Union
+from typing import List, Optional, Dict, Any
 from datetime import datetime, timedelta
 from contextlib import asynccontextmanager
 import asyncio
 import json
 import logging
-from pathlib import Path
 import os
 import uuid
 import random
@@ -38,6 +38,18 @@ app = FastAPI(
     version="1.0.0",
     lifespan=lifespan
 )
+
+# Registered before CORS so CORS stays outermost: a crash then still reaches the browser as a readable
+# 500 with an id to find in the log, instead of a bare network/CORS error.
+@app.middleware("http")
+async def log_unhandled_errors(request: Request, call_next):
+    try:
+        return await call_next(request)
+    except Exception:
+        error_id = uuid.uuid4().hex[:8]
+        logger.exception("Unhandled error %s on %s %s", error_id, request.method, request.url.path)
+        return JSONResponse(status_code=500, content={"detail": f"Internal server error (id {error_id}). See the backend log."})
+
 
 # CORS middleware: comma-separated CORS_ORIGINS env var, defaulting to the local dev servers
 CORS_ORIGINS = [o.strip() for o in os.getenv("CORS_ORIGINS", "http://localhost:3000,http://localhost:5173").split(",") if o.strip()]

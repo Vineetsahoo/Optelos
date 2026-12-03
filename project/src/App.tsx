@@ -5,8 +5,7 @@ import { Sidebar } from './components/Sidebar';
 import { Landing } from './components/Landing';
 import { LoginScreen } from './components/Login';
 import gsap from 'gsap';
-import { useAppStore } from './stores';
-import { AuthService } from './services';
+import { getStoredUser } from './services/authService';
 import { User } from './types';
 
 function App() {
@@ -27,21 +26,10 @@ function App() {
       .to(el, { yPercent: -100, duration: 0.55, ease: 'expo.inOut' })
       .set(el, { display: 'none' });
   };
-  const { setUser } = useAppStore();
-
   useEffect(() => {
-    // Restore the session if a valid token is stored
-    new AuthService()
-      .getCurrentUser()
-      .then((user) => {
-        if (user) {
-          setCurrentUser(user);
-          setUser(user);
-        }
-      })
-      .catch((error) => console.error('Failed to restore session:', error))
-      .finally(() => setIsLoading(false));
-  }, [setUser]);
+    setCurrentUser(getStoredUser());
+    setIsLoading(false);
+  }, []);
 
   if (isLoading) {
     return (
