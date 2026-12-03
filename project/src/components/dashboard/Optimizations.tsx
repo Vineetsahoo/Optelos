@@ -41,16 +41,15 @@ export const Optimizations: React.FC = () => {
   const [error, setError] = useState('');
   const [filter, setFilter] = useState('all');
 
-  const load = useCallback(async () => {
-    try {
-      setExecutions((await apiService.getExecutions()) as Execution[]);
-      setError('');
-    } catch {
-      setError("Couldn't load executions. Check that the backend is running, then reload.");
-    } finally {
-      setLoading(false);
-    }
-  }, []);
+  const load = useCallback(
+    () =>
+      apiService
+        .getExecutions()
+        .then((x) => { setExecutions(x as Execution[]); setError(''); })
+        .catch(() => setError("Couldn't load executions. Check that the backend is running, then reload."))
+        .finally(() => setLoading(false)),
+    [],
+  );
 
   useEffect(() => { load(); }, [load]);
 

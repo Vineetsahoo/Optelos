@@ -31,16 +31,15 @@ export const CloudInventory: React.FC = () => {
   const [syncing, setSyncing] = useState(false);
   const [note, setNote] = useState('');
 
-  const load = useCallback(async () => {
-    try {
-      setResources((await apiService.getResources()) as Resource[]);
-      setLoadError('');
-    } catch {
-      setLoadError("Couldn't load resources. Check that the backend is running, then reload.");
-    } finally {
-      setLoading(false);
-    }
-  }, []);
+  const load = useCallback(
+    () =>
+      apiService
+        .getResources()
+        .then((r) => { setResources(r as Resource[]); setLoadError(''); })
+        .catch(() => setLoadError("Couldn't load resources. Check that the backend is running, then reload."))
+        .finally(() => setLoading(false)),
+    [],
+  );
 
   useEffect(() => { load(); }, [load]);
 

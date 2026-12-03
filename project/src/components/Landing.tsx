@@ -2,6 +2,7 @@ import { useLayoutEffect, useRef } from 'react';
 import gsap from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
 import { ArrowUpRight } from 'lucide-react';
+import { Logo } from './ui/Logo';
 import { Wordmark } from './ui/Wordmark';
 
 gsap.registerPlugin(ScrollTrigger);
@@ -31,9 +32,7 @@ function Tile({ t }: { t: (typeof tiles)[number] }) {
       className="relative flex h-72 w-56 shrink-0 flex-col justify-between overflow-hidden rounded-[28px] p-5 text-void sm:w-64"
       style={{ background: `linear-gradient(155deg, ${t.from}, ${t.to})` }}
     >
-      <svg viewBox="0 0 100 60" className="w-24 opacity-80" fill="none" aria-hidden="true">
-        <path d="M2 6h28v20h28v20h38" stroke="#0B0B0C" strokeWidth="5" strokeLinecap="square" />
-      </svg>
+      <Logo className="h-12 w-12 opacity-80" />
       <div>
         <p className="font-display text-2xl font-semibold leading-none tracking-tight">{t.name}</p>
         <p className="mt-2 text-sm leading-snug opacity-75">{t.note}</p>
@@ -54,7 +53,8 @@ export function Landing({ onEnter }: { onEnter: () => void }) {
       tl.from('[data-line] > span', { yPercent: 110, duration: 1.1, stagger: 0.12 })
         .from('[data-hero-fade]', { opacity: 0, y: 16, duration: 0.8, stagger: 0.08 }, '-=0.6')
         .from('[data-nav]', { opacity: 0, y: -16, duration: 0.8 }, 0.1)
-        .fromTo('[data-draw]', { strokeDashoffset: 1 }, { strokeDashoffset: 0, duration: 2, ease: 'power3.inOut' }, 0.2);
+        .fromTo('[data-draw]', { strokeDashoffset: 1 }, { strokeDashoffset: 0, duration: 2, ease: 'power3.inOut' }, 0.2)
+        .from('[data-dot]', { opacity: 0, scale: 0.4, transformOrigin: '50% 50%', duration: 0.9, stagger: 0.25, ease: 'back.out(2)' }, 1.4);
 
       // Marquee rows run in opposite directions; scroll speed pushes them
       const rows = gsap.utils.toArray<HTMLElement>('[data-row]');
@@ -152,8 +152,10 @@ export function Landing({ onEnter }: { onEnter: () => void }) {
             <div className="absolute inset-x-0 bottom-0 h-1/2 bg-gradient-to-t from-void to-transparent" />
           </div>
 
-          <svg aria-hidden="true" viewBox="0 0 600 300" preserveAspectRatio="none" className="pointer-events-none absolute right-0 top-24 -z-0 hidden h-[46vh] w-[55vw] sm:block" fill="none">
-            <path data-draw pathLength={1} strokeDasharray={1} d="M0 30H150V130H300V230H450V270H600" stroke="#F2EFE9" strokeOpacity="0.55" strokeWidth="3" vectorEffect="non-scaling-stroke" />
+          <svg aria-hidden="true" viewBox="0 0 32 32" className="pointer-events-none absolute -right-[4vw] top-24 -z-0 hidden aspect-square h-[58vh] sm:block" fill="none">
+            <path data-draw pathLength={1} strokeDasharray={1} d="M26.34 12.24A11 11 0 1 1 19.76 5.66" stroke="#F2EFE9" strokeOpacity="0.6" strokeWidth="1.2" strokeLinecap="round" />
+            <circle data-dot cx="16" cy="16" r="3" fill="#FF5B1F" />
+            <circle data-dot cx="23.8" cy="8.2" r="2.5" fill="#FF5B1F" />
           </svg>
 
           <h1 className="font-display text-[clamp(3rem,11vw,10.5rem)] font-semibold leading-[0.9] tracking-[-0.04em]">
@@ -270,7 +272,11 @@ export function Landing({ onEnter }: { onEnter: () => void }) {
               <text fontSize="11" letterSpacing="3.2" fill="currentColor" className="font-mono">
                 <textPath href="#circ">SAMPLE DATA • NO CLOUD ACCOUNT NEEDED •</textPath>
               </text>
-              <path d="M44 42h12v14h12v14h12" stroke="#FF5B1F" strokeWidth="4" fill="none" strokeLinecap="square" />
+              <g transform="translate(36 36) scale(1.5)" stroke="none">
+                <path d="M26.34 12.24A11 11 0 1 1 19.76 5.66" stroke="#FF5B1F" strokeWidth="4.5" strokeLinecap="round" fill="none" />
+                <circle cx="16" cy="16" r="3" fill="#FF5B1F" />
+                <circle cx="23.8" cy="8.2" r="2.5" fill="#FF5B1F" />
+              </g>
             </svg>
           </div>
           <h2 className="mx-auto max-w-3xl font-display text-5xl font-semibold leading-[1] tracking-tight sm:text-7xl">

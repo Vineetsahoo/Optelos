@@ -24,16 +24,16 @@ export const AIRecommendations: React.FC = () => {
   const patch = (id: string, p: Partial<CardState>) =>
     setCards((c) => ({ ...c, [id]: { ...blank, ...c[id], ...p } }));
 
-  const load = useCallback(async () => {
-    try {
-      setRecs(await apiService.getRecommendations());
-      setPageError('');
-    } catch {
-      setPageError("Couldn't load recommendations. Check that the backend is running, then reload.");
-    } finally {
-      setLoading(false);
-    }
-  }, []);
+  // Promise callbacks (not async/await) so the effect below doesn't set state synchronously
+  const load = useCallback(
+    () =>
+      apiService
+        .getRecommendations()
+        .then((r) => { setRecs(r); setPageError(''); })
+        .catch(() => setPageError("Couldn't load recommendations. Check that the backend is running, then reload."))
+        .finally(() => setLoading(false)),
+    [],
+  );
 
   useEffect(() => { load(); }, [load]);
 
