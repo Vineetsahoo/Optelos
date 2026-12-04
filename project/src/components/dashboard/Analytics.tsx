@@ -18,7 +18,7 @@ const selectClass = 'rounded-full border border-line bg-surface px-4 py-2.5 text
 const DEMO = <p className="mt-3 text-xs text-muted">Demo data: the backend generates these numbers.</p>;
 
 const Section: React.FC<{ title: string; children: React.ReactNode }> = ({ title, children }) => (
-  <section aria-label={title} className="panel mt-6 px-5 py-5">
+  <section aria-label={title} className="panel mt-6 min-w-0 px-5 py-5">
     <h2 className="text-base font-medium">{title}</h2>
     <div className="mt-4">{children}</div>
   </section>

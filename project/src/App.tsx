@@ -1,5 +1,6 @@
 import { useState, useRef } from 'react';
 import { CloudDashboard } from './components/CloudDashboard';
+import { ErrorBoundary } from './components/ui/ErrorBoundary';
 import { Sidebar } from './components/Sidebar';
 import { Landing } from './components/Landing';
 import { LoginScreen } from './components/Login';
@@ -43,7 +44,7 @@ function App() {
       />
       <main className="min-w-0 flex-1">
         <div className="mx-auto max-w-[1200px] px-5 py-6 md:px-8 md:py-8">
-          <div key={activeSection} className="page-in"><CloudDashboard activeSection={activeSection} onSectionChange={setActiveSection} /></div>
+          <div key={activeSection} className="page-in"><ErrorBoundary><CloudDashboard activeSection={activeSection} onSectionChange={setActiveSection} /></ErrorBoundary></div>
         </div>
       </main>
     </div>
