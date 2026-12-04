@@ -48,7 +48,11 @@ export class ApiService {
 
     // Response interceptor for error handling
     this.api.interceptors.response.use(
-      (response) => response,
+      (response) => {
+        // A proxy or a wrong server can answer 200 with an HTML page; every endpoint here returns JSON, so treat text as a failure
+        if (typeof response.data === 'string') return Promise.reject(new Error('The server sent an unexpected response'));
+        return response;
+      },
       (error) => {
         console.error('API Error:', error.response?.data || error.message);
         

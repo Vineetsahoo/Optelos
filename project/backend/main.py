@@ -1,6 +1,7 @@
 # AI Cloud Cost Optimizer - Backend API
 
 from fastapi import FastAPI, HTTPException, Depends, Request, WebSocket, WebSocketDisconnect, Query
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
@@ -16,6 +17,7 @@ import uuid
 import random
 import hashlib
 import secrets
+import time
 
 # Set up logging
 logging.basicConfig(level=logging.INFO)
@@ -41,17 +43,37 @@ app = FastAPI(
 
 # Registered before CORS so CORS stays outermost: a crash then still reaches the browser as a readable
 # 500 with an id to find in the log, instead of a bare network/CORS error.
+MAX_BODY_BYTES = int(os.getenv("MAX_BODY_BYTES", "1000000"))
+SECURITY_HEADERS = {"X-Content-Type-Options": "nosniff", "X-Frame-Options": "DENY", "Referrer-Policy": "no-referrer"}
+
 @app.middleware("http")
 async def log_unhandled_errors(request: Request, call_next):
     try:
-        response = await call_next(request)
-        if request.method != "GET" and response.status_code < 400:
-            save_state()
-        return response
+        # shortcut: only the Content-Length header is checked, so a chunked upload is not capped; put a proxy limit in front for production
+        if int(request.headers.get("content-length") or 0) > MAX_BODY_BYTES:
+            response = JSONResponse(status_code=413, content={"detail": f"Request body is larger than {MAX_BODY_BYTES} bytes"})
+        else:
+            response = await call_next(request)
+            if request.method != "GET" and response.status_code < 400:
+                try:
+                    save_state()
+                except OSError:  # the change already happened in memory: say so in the log, don't tell the client it failed
+                    logger.exception("Could not save state to %s", DATA_FILE)
     except Exception:
         error_id = uuid.uuid4().hex[:8]
         logger.exception("Unhandled error %s on %s %s", error_id, request.method, request.url.path)
-        return JSONResponse(status_code=500, content={"detail": f"Internal server error (id {error_id}). See the backend log."})
+        response = JSONResponse(status_code=500, content={"detail": f"Internal server error (id {error_id}). See the backend log."})
+    response.headers.update(SECURITY_HEADERS)
+    return response
+
+@app.exception_handler(RequestValidationError)
+async def validation_failed(request: Request, exc: RequestValidationError):
+    # FastAPI's default body echoes the submitted value, and fails to serialise it when it is Infinity or NaN; send only where and why
+    return JSONResponse(status_code=422, content={"detail": [{"loc": e["loc"], "msg": e["msg"], "type": e["type"]} for e in exc.errors()]})
+
+@app.exception_handler(RecursionError)
+async def too_deeply_nested(request: Request, exc: RecursionError):
+    return JSONResponse(status_code=400, content={"detail": "Request body is nested too deeply"})
 
 
 # CORS middleware: comma-separated CORS_ORIGINS env var, defaulting to the local dev servers
@@ -69,15 +91,15 @@ security = HTTPBearer()
 
 # Pydantic models
 class CloudCredentials(BaseModel):
-    provider: str = Field(..., description="Cloud provider name")
-    access_key: Optional[str] = None
-    secret_key: Optional[str] = None
-    subscription_id: Optional[str] = None
-    tenant_id: Optional[str] = None
-    client_id: Optional[str] = None
-    client_secret: Optional[str] = None
-    project_id: Optional[str] = None
-    region: str = Field(..., description="Default region")
+    provider: str = Field(..., max_length=64, description="Cloud provider name")
+    access_key: Optional[str] = Field(None, max_length=512)
+    secret_key: Optional[str] = Field(None, max_length=512)
+    subscription_id: Optional[str] = Field(None, max_length=512)
+    tenant_id: Optional[str] = Field(None, max_length=512)
+    client_id: Optional[str] = Field(None, max_length=512)
+    client_secret: Optional[str] = Field(None, max_length=512)
+    project_id: Optional[str] = Field(None, max_length=512)
+    region: str = Field(..., max_length=64, description="Default region")
     is_active: bool = True
 
     model_config = {
@@ -159,19 +181,19 @@ class User(BaseModel):
     
 
 class UserCreate(BaseModel):
-    email: str = Field(..., min_length=3)
-    name: str = Field(..., min_length=1)
-    password: str = Field(..., min_length=8)
+    email: str = Field(..., min_length=3, max_length=254)
+    name: str = Field(..., min_length=1, max_length=100)
+    password: str = Field(..., min_length=8, max_length=128)
     role: str = "viewer"
 
 class UserUpdate(BaseModel):
-    name: Optional[str] = Field(None, min_length=1)
+    name: Optional[str] = Field(None, min_length=1, max_length=100)
     role: Optional[str] = None
     is_active: Optional[bool] = None
 
 class UserLogin(BaseModel):
-    email: str
-    password: str
+    email: str = Field(..., max_length=254)
+    password: str = Field(..., max_length=128)
 
 class Token(BaseModel):
     access_token: str
@@ -575,6 +597,9 @@ load_state()
 
 def create_access_token(user: User) -> str:
     """Create an opaque random token; nothing in it can be forged or edited by the client"""
+    now = datetime.now()
+    for k in [k for k, (_, exp) in active_tokens.items() if exp < now]:  # drop expired tokens so the dict cannot grow forever
+        del active_tokens[k]
     token = secrets.token_urlsafe(32)
     active_tokens[_token_key(token)] = (user.email, datetime.now() + timedelta(hours=24))
     return token
@@ -627,17 +652,37 @@ async def health_check():
     return {"status": "healthy", "timestamp": datetime.now()}
 
 # Authentication endpoints
+LOGIN_MAX_FAILURES = int(os.getenv("LOGIN_MAX_FAILURES", "5"))
+LOGIN_WINDOW_SECONDS = 60
+failed_logins: Dict[str, List[float]] = {}  # "ip|email" -> times of recent failures (in memory, per process)
+_DUMMY_HASH = data_store._hash_password("not-a-real-password")  # lets unknown emails cost the same time as known ones
+
+def _recent_failures(key: str) -> List[float]:
+    cutoff = time.monotonic() - LOGIN_WINDOW_SECONDS
+    recent = [t for t in failed_logins.get(key, []) if t > cutoff]
+    if recent:
+        failed_logins[key] = recent
+    else:
+        failed_logins.pop(key, None)
+    return recent
+
 @app.post("/api/auth/login", response_model=Token)
-async def login(user_login: UserLogin):
+async def login(user_login: UserLogin, request: Request):
     """Authenticate user and return token"""
     email = user_login.email.strip().lower()
+    key = f"{request.client.host if request.client else '?'}|{email}"
+    if len(_recent_failures(key)) >= LOGIN_MAX_FAILURES:
+        raise HTTPException(status_code=429, detail="Too many failed sign-ins. Wait a minute and try again.", headers={"Retry-After": str(LOGIN_WINDOW_SECONDS)})
     user = data_store.users.get(email)
-    if not user:
+    stored_password = data_store.user_passwords.get(email) or _DUMMY_HASH
+    password_ok = data_store._verify_password(user_login.password, stored_password)
+    if not user or not password_ok:
+        if len(failed_logins) > 10_000:  # forget stale keys so random emails cannot grow this forever
+            for k in list(failed_logins):
+                _recent_failures(k)
+        failed_logins.setdefault(key, []).append(time.monotonic())
         raise HTTPException(status_code=401, detail="Invalid email or password")
-    
-    stored_password = data_store.user_passwords.get(email)
-    if not stored_password or not data_store._verify_password(user_login.password, stored_password):
-        raise HTTPException(status_code=401, detail="Invalid email or password")
+    failed_logins.pop(key, None)
     
     if not user.is_active:
         raise HTTPException(status_code=401, detail="User account is disabled")
@@ -1322,4 +1367,4 @@ async def generate_periodic_alerts():
 
 if __name__ == "__main__":
     import uvicorn
-    uvicorn.run("main:app", host="0.0.0.0", port=8000, reload=True)
+    uvicorn.run("main:app", host=os.getenv("HOST", "127.0.0.1"), port=8000, reload=True)  # set HOST=0.0.0.0 to expose it on the network

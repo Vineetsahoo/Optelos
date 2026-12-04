@@ -54,6 +54,9 @@ Accounts created with **Register** are always **Viewer** (read only). An admin c
 | `CORS_ORIGINS` | Backend env, comma-separated | `http://localhost:3000,http://localhost:5173` |
 | `DATA_FILE` | Backend env: where state is saved (empty turns saving off) | `project/backend/data.json` |
 | `EXECUTION_SECONDS` | Backend env: how long a demo execution "runs" | `5` |
+| `LOGIN_MAX_FAILURES` | Backend env: wrong passwords allowed per account and address per minute | `5` |
+| `MAX_BODY_BYTES` | Backend env: largest request body accepted | `1000000` |
+| `HOST` | Backend env: address `python main.py` listens on (`0.0.0.0` exposes it on the network) | `127.0.0.1` |
 
 ## Roles and permissions
 
@@ -109,7 +112,8 @@ Run these from the `project/` folder.
 | `npm run type-check` | TypeScript check |
 | `npm run backend:dev` | Start the backend (with the venv active) |
 | `npm test` | Frontend smoke test (Jest) |
-| `pytest backend/test_main.py` | Backend tests (22): auth, permissions, validation and API checks |
+| `pytest backend` | All 205 backend tests: functional, security, fuzz, concurrency, resilience, performance (about 2 minutes) |
+| `npx playwright test` | 86 browser tests: end to end, failure injection, XSS, accessibility, responsive, keyboard (starts both servers) |
 
 ## API
 
@@ -127,7 +131,9 @@ The backend serves interactive API docs at **http://localhost:8000/docs**. The m
 
 Every endpoint except login and register needs an `Authorization: Bearer <token>` header.
 
-## Known defects
+## Testing and known defects
+
+See [TESTING.md](TESTING.md) for every kind of test that has been run, its result, and what has not been tested.
 
 See [DEFECTS.md](DEFECTS.md) for every defect found so far, how it was fixed and what to check if something similar appears.
 

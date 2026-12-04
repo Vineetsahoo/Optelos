@@ -73,7 +73,7 @@ export function Landing({ onEnter }: { onEnter: () => void }) {
       const words = gsap.utils.toArray<HTMLElement>('[data-word]');
       const focus = (idx: number) =>
         words.forEach((w, i) =>
-          gsap.to(w, { filter: `blur(${i === idx ? 0 : 10}px)`, opacity: i === idx ? 1 : 0.35, duration: 0.5, ease: 'power3.out', overwrite: true })
+          gsap.to(w, { filter: `blur(${i === idx ? 0 : 10}px)`, opacity: i === idx ? 1 : 0.55, duration: 0.5, ease: 'power3.out', overwrite: true })
         );
       focus(0);
       ScrollTrigger.create({

@@ -20,3 +20,7 @@ venv/
 # Local saved state (see DATA_FILE in backend/main.py)
 project/backend/data.json
 project/backend/data.json.tmp
+
+# Playwright
+test-results/
+playwright-report/
