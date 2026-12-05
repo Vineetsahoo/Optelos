@@ -3,13 +3,13 @@
 What has been tested in this project, how to run each kind of test, what it found, and what has **not** been tested.
 Update the tables whenever you run a test type again. Defects found are in [DEFECTS.md](DEFECTS.md) (IDs D-33 to D-45).
 
-Last full run: 2026-12-04, Python 3.13, Node 22, Chromium (Playwright 1.63).
+Last full run: 2026-12-05, Python 3.13, Node 22, Chromium (Playwright 1.63).
 
 ## Result at a glance
 
 | Test type | Tool | Tests | Result |
 |---|---|---|---|
-| Unit and API (functional) | pytest, Jest | 22 + 2 | Pass |
+| Unit and API (functional) | pytest, Jest | 23 + 2 | Pass |
 | Security: authentication, authorization, injection, limits, CORS, headers, WebSocket | pytest | 160 | Pass |
 | Fuzzing (random bodies, queries, paths, methods) | pytest + Hypothesis | 2 | Pass |
 | Concurrency and race conditions | pytest (threads) | 6 | Pass |
@@ -20,21 +20,21 @@ Last full run: 2026-12-04, Python 3.13, Node 22, Chromium (Playwright 1.63).
 | Static analysis (frontend) | TypeScript, ESLint | whole `src` | Pass, 0 warnings |
 | Dependency vulnerabilities | pip-audit, npm audit | all | Pass for shipped code; see "Known issues" |
 | Secrets scan | regex scan of tracked files | all | Pass |
-| End to end (real backend and frontend) | Playwright | 4 | Pass |
+| End to end (real backend and frontend) | Playwright | 5 | Pass |
 | Failure injection in the UI (mocked API) | Playwright | 57 | Pass |
 | Cross-site scripting in the UI | Playwright | 3 | Pass |
 | Accessibility (WCAG 2.1 A/AA) | Playwright + axe-core | 10 | Pass |
 | Responsive layout (320 to 1920 px) | Playwright | 8 | Pass |
-| Keyboard, focus, reduced motion, zoom | Playwright | 4 | Pass |
+| Keyboard, focus, reduced motion, zoom | Playwright | 5 | Pass |
 | Build and bundle size | Vite | 1 | 393 kB JS (136 kB gzip), 37 kB CSS |
 
-Backend total: 205 tests (22 of them are the original functional tests). Browser total: 86 tests.
+Backend total: 206 tests (23 of them are the original functional tests). Browser total: 87 tests.
 
 ## How to run
 
 ```bash
 # Backend (from project/backend, with requirements.txt installed plus: pip install pytest httpx hypothesis bandit pip-audit)
-python -m pytest -q                      # all 205 tests, about 2 minutes
+python -m pytest -q                      # all 206 tests, about 2 minutes
 bandit -q -r main.py -ll                 # static security scan
 pip-audit -r requirements.txt            # known vulnerabilities in dependencies
 

@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { EmptyState } from '../ui/EmptyState';
 import { apiService } from '../../services/apiService';
 import { PageHeader } from '../ui/PageHeader';
 
@@ -42,7 +43,7 @@ export const Playbooks: React.FC = () => {
       {loading ? (
         <p className="text-sm text-muted">Loading…</p>
       ) : playbooks.length === 0 && !error ? (
-        <p className="panel px-5 py-6 text-sm text-muted">No playbooks yet. Open a recommendation and choose “Generate playbook”.</p>
+        <div className="panel"><EmptyState title="No playbooks yet" hint="Open a recommendation and choose “Generate playbook”." /></div>
       ) : (
         <ul className="space-y-3">
           {playbooks.map((p) => (
