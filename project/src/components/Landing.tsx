@@ -153,9 +153,9 @@ export function Landing({ onEnter }: { onEnter: () => void }) {
           </div>
 
           <svg aria-hidden="true" viewBox="0 0 32 32" className="pointer-events-none absolute -right-[4vw] top-24 -z-0 hidden aspect-square h-[58vh] sm:block" fill="none">
-            <path data-draw pathLength={1} strokeDasharray={1} d="M26.34 12.24A11 11 0 1 1 19.76 5.66" stroke="#F2EFE9" strokeOpacity="0.6" strokeWidth="1.2" strokeLinecap="round" />
-            <circle data-dot cx="16" cy="16" r="3" fill="#FF5B1F" />
-            <circle data-dot cx="23.8" cy="8.2" r="2.5" fill="#FF5B1F" />
+            <path data-draw pathLength={1} strokeDasharray={1} d="M26.76 13.71A11 11 0 1 1 18.29 5.24" stroke="#F2EFE9" strokeOpacity="0.6" strokeWidth="1.2" strokeLinecap="round" />
+            <circle data-dot cx="16" cy="16" r="3.6" fill="#FF5B1F" />
+            <circle data-dot cx="23.78" cy="8.22" r="2.4" fill="#FF5B1F" />
           </svg>
 
           <h1 className="font-display text-[clamp(3rem,11vw,10.5rem)] font-semibold leading-[0.9] tracking-[-0.04em]">
@@ -273,9 +273,9 @@ export function Landing({ onEnter }: { onEnter: () => void }) {
                 <textPath href="#circ">SAMPLE DATA • NO CLOUD ACCOUNT NEEDED •</textPath>
               </text>
               <g transform="translate(36 36) scale(1.5)" stroke="none">
-                <path d="M26.34 12.24A11 11 0 1 1 19.76 5.66" stroke="#FF5B1F" strokeWidth="4.5" strokeLinecap="round" fill="none" />
-                <circle cx="16" cy="16" r="3" fill="#FF5B1F" />
-                <circle cx="23.8" cy="8.2" r="2.5" fill="#FF5B1F" />
+                <path d="M26.76 13.71A11 11 0 1 1 18.29 5.24" stroke="#FF5B1F" strokeWidth="6" strokeLinecap="round" fill="none" />
+                <circle cx="16" cy="16" r="3.6" fill="#FF5B1F" />
+                <circle cx="23.78" cy="8.22" r="2.4" fill="#FF5B1F" />
               </g>
             </svg>
           </div>

@@ -57,7 +57,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ activeSection, onSectionChange
                   isActive ? 'bg-raised font-medium text-fg' : 'text-muted hover:bg-raised hover:text-fg'
                 }`}
               >
-                <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
+                <Icon className={`h-4 w-4 shrink-0 ${isActive ? 'text-ember' : ''}`} aria-hidden="true" />
                 <span className="whitespace-nowrap">{label}</span>
               </button>
             </li>

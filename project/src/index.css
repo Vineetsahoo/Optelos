@@ -14,6 +14,7 @@
   :focus-visible { outline: 2px solid #FF8A57; outline-offset: 2px; }
   button, a, input { touch-action: manipulation; }
   ::selection { background: #FF5B1F; color: #0B0B0C; }
+  * { scrollbar-color: #2C2C30 transparent; }
 }
 
 @layer components {
@@ -58,8 +59,19 @@
 @keyframes spin-slow { to { transform: rotate(360deg); } }
 .spin-slow { animation: spin-slow 22s linear infinite; }
 
+/* Cards on a page arrive one after another; the delay comes from the child's position */
+.stagger > * { animation: rise 420ms cubic-bezier(0.23, 1, 0.32, 1) both; }
+.stagger > :nth-child(2) { animation-delay: 70ms; }
+.stagger > :nth-child(3) { animation-delay: 140ms; }
+.stagger > :nth-child(4) { animation-delay: 210ms; }
+.stagger > :nth-child(n+5) { animation-delay: 280ms; }
+
+/* Gauges and marks settle in */
+@keyframes pop { from { opacity: 0; transform: scale(0.9); } to { opacity: 1; transform: none; } }
+.pop-in { animation: pop 500ms cubic-bezier(0.23, 1, 0.32, 1) 150ms both; }
+
 @media (prefers-reduced-motion: reduce) {
-  .bar-fill, .page-in, .drift-a, .drift-b, .spin-slow { animation: none; }
+  .bar-fill, .page-in, .drift-a, .drift-b, .spin-slow, .stagger > *, .pop-in, .animate-pulse { animation: none; }
   .btn { transition: none; }
   .btn:active:not(:disabled) { transform: none; }
 }

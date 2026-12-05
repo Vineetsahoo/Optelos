@@ -230,3 +230,14 @@ def test_corrupt_state_file_does_not_stop_start_up(monkeypatch, tmp_path):
     monkeypatch.setattr(main, "DATA_FILE", str(bad))
     main.load_state()  # logs and keeps the built-in data
     assert client.get("/api/resources", headers=login()).status_code == 200
+
+
+def test_overview_matches_the_underlying_data_and_reports_provider_utilization():
+    import main
+
+    body = client.get("/api/dashboard/overview", headers=login()).json()
+    assert body["total_resources"] == len(main.data_store.resources)
+    assert body["total_monthly_cost"] == round(sum(r.cost for r in main.data_store.resources), 2)
+    assert sum(p["count"] for p in body["provider_breakdown"].values()) == body["total_resources"]
+    for p in body["provider_breakdown"].values():
+        assert 0 <= p["utilization"] <= 100

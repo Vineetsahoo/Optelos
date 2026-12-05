@@ -50,3 +50,15 @@ test('a viewer sees the app but is refused write actions by the server', async (
   });
   expect(r).toBe(403);
 });
+
+test('overview figures match the API', async ({ page }) => {
+  await page.goto('/');
+  await signIn(page);
+  const token = await page.evaluate(() => localStorage.getItem('auth_token'));
+  const res = await page.request.get('http://localhost:8000/api/dashboard/overview', { headers: { Authorization: `Bearer ${token}` } });
+  expect(res.ok()).toBeTruthy();
+  const api = await res.json();
+  // CountUp animates, so rely on auto-retrying assertions
+  await expect(page.locator('main')).toContainText(Math.round(api.total_resources).toLocaleString());
+  await expect(page.locator('main')).toContainText(`${Math.round(api.optimization_score)}%`);
+});

@@ -1239,9 +1239,12 @@ async def get_dashboard_overview(current_user: User = Depends(get_current_user))
     provider_breakdown = {}
     for resource in data_store.resources:
         if resource.provider not in provider_breakdown:
-            provider_breakdown[resource.provider] = {"count": 0, "cost": 0}
+            provider_breakdown[resource.provider] = {"count": 0, "cost": 0, "utilization": 0}
         provider_breakdown[resource.provider]["count"] += 1
         provider_breakdown[resource.provider]["cost"] += resource.cost
+        provider_breakdown[resource.provider]["utilization"] += resource.utilization
+    for p in provider_breakdown.values():  # the running sum becomes the average
+        p["utilization"] = round(p["utilization"] / p["count"], 1)
     
     return {
         "total_monthly_cost": round(total_cost, 2),
