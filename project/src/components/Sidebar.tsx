@@ -53,8 +53,8 @@ export const Sidebar: React.FC<SidebarProps> = ({ activeSection, onSectionChange
               <button
                 onClick={() => onSectionChange(id)}
                 aria-current={isActive ? 'page' : undefined}
-                className={`flex w-full items-center gap-3 rounded-md px-3 py-2 text-sm transition-colors duration-150 ${
-                  isActive ? 'bg-raised font-medium text-fg' : 'text-muted hover:bg-raised hover:text-fg'
+                className={`relative flex w-full items-center gap-3 rounded-md px-3 py-2 text-sm transition-colors duration-150 ${
+                  isActive ? 'bg-raised font-medium text-fg md:before:absolute md:before:-left-3 md:before:bottom-2 md:before:top-2 md:before:w-[3px] md:before:rounded-full md:before:bg-ember md:before:shadow-[0_0_12px_2px_rgba(255,91,31,0.7)]' : 'text-muted hover:bg-raised hover:text-fg'
                 }`}
               >
                 <Icon className={`h-4 w-4 shrink-0 ${isActive ? 'text-ember' : ''}`} aria-hidden="true" />

@@ -88,7 +88,7 @@ export const AIRecommendations: React.FC = () => {
       </PageHeader>
 
       <div className="mb-6">
-        <div className="font-display text-5xl font-bold tracking-tight text-mint">
+        <div className="font-display text-5xl font-bold tracking-tight text-mint [text-shadow:0_0_36px_rgba(111,227,176,0.35)]">
           {loading ? <Skeleton className="h-12 w-40" /> : <CountUp value={potential} format={(n) => usd.format(n)} />}
         </div>
         <p className="mt-1 text-sm text-muted">
