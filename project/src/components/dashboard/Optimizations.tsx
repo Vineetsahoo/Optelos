@@ -1,5 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { apiService } from '../../services/apiService';
+import { EmptyState } from '../ui/EmptyState';
+import { Skeleton } from '../ui/Skeleton';
 import { PageHeader } from '../ui/PageHeader';
 
 interface Execution {
@@ -94,11 +96,15 @@ export const Optimizations: React.FC = () => {
         {error ? (
           <p role="alert" className="px-5 py-6 text-sm text-risk">{error}</p>
         ) : loading ? (
-          <p className="px-5 py-6 text-sm text-muted">Loading…</p>
+          <div className="space-y-3 px-5 py-4">
+            <span role="status" className="sr-only">Loading…</span>
+            <Skeleton className="h-5 w-full" /><Skeleton className="h-5 w-full" /><Skeleton className="h-5 w-2/3" />
+          </div>
         ) : rows.length === 0 ? (
-          <p className="px-5 py-6 text-sm text-muted">
-            {executions.length === 0 ? 'No executions yet. Apply a recommendation to start one.' : 'No executions with this status.'}
-          </p>
+          <EmptyState
+            title={executions.length === 0 ? 'No executions yet' : 'No executions with this status'}
+            hint={executions.length === 0 ? 'Apply a recommendation to start one.' : 'Pick another status.'}
+          />
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full min-w-[860px]">

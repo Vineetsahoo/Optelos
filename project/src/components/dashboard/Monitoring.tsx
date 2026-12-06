@@ -1,6 +1,9 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { apiService } from '../../services/apiService';
 import { PageHeader } from '../ui/PageHeader';
+import { CountUp } from '../ui/CountUp';
+import { EmptyState } from '../ui/EmptyState';
+import { Skeleton } from '../ui/Skeleton';
 
 interface Alert {
   id: string;
@@ -72,7 +75,7 @@ export const Monitoring: React.FC = () => {
   const unackCount = alerts.filter((a) => !a.resolved_at && !a.acknowledged_at).length;
 
   return (
-    <div>
+    <div className="stagger">
       <PageHeader title="Monitoring" description="Alerts raised by the backend. Acknowledge an alert to say you’re looking at it, resolve it once it’s dealt with." />
 
       <dl className="panel grid grid-cols-2 divide-x divide-line overflow-hidden">
@@ -82,7 +85,9 @@ export const Monitoring: React.FC = () => {
         ].map(([label, value, tone]) => (
           <div key={label} className="px-5 py-4">
             <dt className="text-sm text-muted">{label}</dt>
-            <dd className={`mt-1 font-display text-3xl font-semibold tracking-tight ${tone}`}>{value}</dd>
+            <dd className={`mt-1 font-display text-4xl font-bold tracking-tight ${tone}`}>
+              {loading ? <Skeleton className="mt-2 h-8 w-12" /> : <CountUp value={Number(value)} format={(n) => String(Math.round(n))} />}
+            </dd>
           </div>
         ))}
       </dl>
@@ -105,9 +110,17 @@ export const Monitoring: React.FC = () => {
         {loadError ? (
           <p role="alert" className="panel px-5 py-6 text-sm text-risk">{loadError}</p>
         ) : loading ? (
-          <p className="panel px-5 py-6 text-sm text-muted">Loading…</p>
+          <div className="panel space-y-3 px-5 py-4">
+            <span role="status" className="sr-only">Loading…</span>
+            <Skeleton className="h-5 w-2/3" /><Skeleton className="h-4 w-full" /><Skeleton className="h-4 w-1/2" />
+          </div>
         ) : rows.length === 0 ? (
-          <p className="panel px-5 py-6 text-sm text-muted">No alerts match these filters.</p>
+          <div className="panel">
+            <EmptyState
+              title={alerts.length === 0 ? 'No alerts yet' : 'No alerts match these filters'}
+              hint={alerts.length === 0 ? 'Alerts the backend raises will appear here.' : 'Change the severity or status filter.'}
+            />
+          </div>
         ) : (
           <ul className="space-y-3">
             {rows.map((a) => (

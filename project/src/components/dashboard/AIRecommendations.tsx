@@ -2,6 +2,9 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { ChevronDown, Sparkles } from 'lucide-react';
 import { apiService, BackendRecommendation } from '../../services/apiService';
 import { PageHeader } from '../ui/PageHeader';
+import { CountUp } from '../ui/CountUp';
+import { EmptyState } from '../ui/EmptyState';
+import { Skeleton } from '../ui/Skeleton';
 
 const usd = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 });
 const CATEGORIES = ['all', 'compute', 'storage', 'database'];
@@ -76,7 +79,7 @@ export const AIRecommendations: React.FC = () => {
   const potential = open.reduce((s, r) => s + r.impact, 0);
 
   return (
-    <div>
+    <div className="stagger">
       <PageHeader title="Recommendations" description="Ranked changes that would lower the bill, with the reasoning and risks for each.">
         <button onClick={generate} disabled={generating} className="btn btn-primary">
           <Sparkles className="h-4 w-4" aria-hidden="true" />
@@ -84,10 +87,14 @@ export const AIRecommendations: React.FC = () => {
         </button>
       </PageHeader>
 
-      <p className="mb-5 text-sm text-muted">
-        <span className="font-display text-2xl font-semibold text-mint">{usd.format(potential)}</span>
-        {' '}per month across {open.length} open {open.length === 1 ? 'recommendation' : 'recommendations'}
-      </p>
+      <div className="mb-6">
+        <div className="font-display text-5xl font-bold tracking-tight text-mint">
+          {loading ? <Skeleton className="h-12 w-40" /> : <CountUp value={potential} format={(n) => usd.format(n)} />}
+        </div>
+        <p className="mt-1 text-sm text-muted">
+          per month across {open.length} open {open.length === 1 ? 'recommendation' : 'recommendations'}
+        </p>
+      </div>
 
       <div className="mb-4 flex flex-wrap gap-2" role="group" aria-label="Filter by category">
         {CATEGORIES.map((c) => (
@@ -102,9 +109,17 @@ export const AIRecommendations: React.FC = () => {
 
       {pageError && <p role="alert" className="mb-4 text-sm text-risk">{pageError}</p>}
       {loading ? (
-        <p className="text-sm text-muted">Loading…</p>
+        <div className="panel space-y-3 px-5 py-4">
+          <span role="status" className="sr-only">Loading…</span>
+          <Skeleton className="h-5 w-2/3" /><Skeleton className="h-4 w-full" /><Skeleton className="h-5 w-1/2" />
+        </div>
       ) : shown.length === 0 ? (
-        <p className="panel px-5 py-6 text-sm text-muted">Nothing here yet. Generate new recommendations to fill this list.</p>
+        <div className="panel">
+          <EmptyState
+            title={recs.length === 0 ? 'No recommendations yet' : `No ${category} recommendations`}
+            hint={recs.length === 0 ? 'Generate new ones to see ranked savings.' : 'Pick another category.'}
+          />
+        </div>
       ) : (
         <ul className="space-y-3">
           {shown.map((r) => {

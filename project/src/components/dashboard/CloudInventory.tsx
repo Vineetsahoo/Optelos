@@ -1,6 +1,8 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Search, RefreshCw } from 'lucide-react';
 import { apiService } from '../../services/apiService';
+import { EmptyState } from '../ui/EmptyState';
+import { Skeleton } from '../ui/Skeleton';
 import { PageHeader } from '../ui/PageHeader';
 
 interface Resource {
@@ -117,9 +119,12 @@ export const CloudInventory: React.FC = () => {
         {loadError ? (
           <p role="alert" className="px-5 py-6 text-sm text-risk">{loadError}</p>
         ) : loading ? (
-          <p className="px-5 py-6 text-sm text-muted">Loading…</p>
+          <div className="space-y-3 px-5 py-4">
+            <span role="status" className="sr-only">Loading…</span>
+            <Skeleton className="h-5 w-full" /><Skeleton className="h-5 w-full" /><Skeleton className="h-5 w-2/3" />
+          </div>
         ) : rows.length === 0 ? (
-          <p className="px-5 py-6 text-sm text-muted">No resources match. Clear the search or pick another provider.</p>
+          <EmptyState title="No resources match" hint="Clear the search or pick another provider." />
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full min-w-[760px]">
