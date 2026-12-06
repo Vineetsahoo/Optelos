@@ -54,7 +54,7 @@ export const Settings: React.FC = () => {
   const inputClass = 'w-full max-w-md rounded-md border border-line bg-surface px-3 py-2 text-sm text-fg placeholder:text-muted';
 
   return (
-    <div className="space-y-6">
+    <div className="stagger space-y-6">
       <PageHeader title="Settings" description="Provider connections, security, notifications and access for this workspace." />
 
       <div role="tablist" aria-label="Settings sections" className="-mt-2 flex gap-1 overflow-x-auto border-b border-line">
@@ -80,7 +80,7 @@ export const Settings: React.FC = () => {
       {activeTab === 'providers' && (
         <section role="tabpanel" id="panel-providers" aria-labelledby="tab-providers" className="panel">
           <div className="px-5 py-4">
-            <h2 className="text-base font-semibold">Cloud provider connections</h2>
+            <h2 className="font-display text-base font-semibold">Cloud provider connections</h2>
             <p className="mt-1 text-sm text-muted">
               Connecting records the provider in the backend. Credentials are not validated or used yet, because the demo has no real cloud SDKs.
             </p>
@@ -90,7 +90,10 @@ export const Settings: React.FC = () => {
               const on = connected.includes(id);
               return (
                 <li key={id} className="flex flex-wrap items-center gap-x-6 gap-y-3 px-5 py-4">
-                  <p className="min-w-0 flex-1 basis-40 font-medium">{label}</p>
+                  <p className="flex min-w-0 flex-1 basis-40 items-center gap-2.5 font-medium">
+                    <span className={`h-2 w-2 rounded-full ${on ? 'bg-mint' : 'bg-muted/50'}`} aria-hidden="true" />
+                    {label}
+                  </p>
                   <span className={`${badge} ${on ? 'bg-mint/10 text-mint' : 'bg-raised text-muted'}`}>{on ? 'Connected' : 'Not connected'}</span>
                   <button onClick={() => toggle(id, on)} disabled={busy === id} className={`btn ${on ? 'btn-quiet' : 'btn-primary'}`}>
                     {busy === id ? 'Saving…' : on ? 'Disconnect' : 'Connect'}
@@ -106,7 +109,7 @@ export const Settings: React.FC = () => {
       {activeTab === 'security' && (
         <section role="tabpanel" id="panel-security" aria-labelledby="tab-security" className="panel">
           <div className="px-5 py-4">
-            <h2 className="text-base font-semibold">Security</h2>
+            <h2 className="font-display text-base font-semibold">Security</h2>
           </div>
           <ul className="divide-y divide-line border-t border-line">
             <li className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 px-5 py-4">
@@ -131,14 +134,14 @@ export const Settings: React.FC = () => {
       {activeTab === 'notifications' && (
         <section role="tabpanel" id="panel-notifications" aria-labelledby="tab-notifications" className="panel">
           <div className="px-5 py-4">
-            <h2 className="text-base font-semibold">Notification preferences</h2>
+            <h2 className="font-display text-base font-semibold">Notification preferences</h2>
           </div>
           <ul className="divide-y divide-line border-t border-line">
             {notificationOptions.map((label) => (
               <li key={label}>
                 <label className="flex cursor-pointer items-center justify-between gap-4 px-5 py-4 text-sm font-medium">
                   {label}
-                  <input type="checkbox" className="h-4 w-4 rounded border-line accent-brand" defaultChecked />
+                  <input type="checkbox" className="h-4 w-4 rounded border-line accent-ember" defaultChecked />
                 </label>
               </li>
             ))}
@@ -150,7 +153,7 @@ export const Settings: React.FC = () => {
       {activeTab === 'database' && (
         <section role="tabpanel" id="panel-database" aria-labelledby="tab-database" className="panel">
           <div className="px-5 py-4">
-            <h2 className="text-base font-semibold">Database configuration</h2>
+            <h2 className="font-display text-base font-semibold">Database configuration</h2>
           </div>
           <div className="space-y-5 border-t border-line px-5 py-4">
             <div>
@@ -178,7 +181,7 @@ export const Settings: React.FC = () => {
       {activeTab === 'api' && (
         <section role="tabpanel" id="panel-api" aria-labelledby="tab-api" className="panel">
           <div className="px-5 py-4">
-            <h2 className="text-base font-semibold">API keys</h2>
+            <h2 className="font-display text-base font-semibold">API keys</h2>
           </div>
           <div className="overflow-x-auto border-t border-line">
             <table className="w-full min-w-[640px]">
