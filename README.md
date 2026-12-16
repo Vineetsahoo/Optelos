@@ -137,6 +137,21 @@ See [TESTING.md](TESTING.md) for every kind of test that has been run, its resul
 
 See [DEFECTS.md](DEFECTS.md) for every defect found so far, how it was fixed and what to check if something similar appears.
 
+## Deploying
+
+The frontend runs on Vercel and the backend on Render (both free plans).
+
+| Part | Where | Settings |
+|---|---|---|
+| Frontend | Vercel project `optelos`, root directory `project` | `VITE_API_BASE_URL` = the backend URL plus `/api` (read at build time) |
+| Backend | Render web service `optelos-api`, root directory `project/backend` | build `pip install -r requirements.txt`, start `uvicorn main:app --host 0.0.0.0 --port $PORT`, health check `/health`, `CORS_ORIGINS` = the frontend URL |
+
+Both deploy automatically when `main` changes. Things to know about the free plans:
+
+- The backend sleeps after about 15 minutes without traffic, so the first request afterwards takes up to a minute.
+- The backend keeps its data in a file on a disk that is wiped on every restart or deploy, so accounts, recommendations and executions reset to the sample data. A database is the fix (see the roadmap).
+- Changing `VITE_API_BASE_URL` needs a new frontend build; changing `CORS_ORIGINS` needs a backend restart.
+
 ## Before using this in production
 
 - Connect the real cloud SDKs (boto3, Azure SDK, Google Cloud client) instead of the sample data.
