@@ -23,6 +23,27 @@ const dateTime = new Intl.DateTimeFormat('en-US', { dateStyle: 'medium', timeSty
 const money = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' });
 const STATUS_TONE: Record<string, string> = { running: 'text-warn', completed: 'text-mint', failed: 'text-risk' };
 
+// Stages come straight from the execution's own fields; nothing is estimated.
+function RunSteps({ e }: { e: Execution }) {
+  const failed = e.status === 'failed';
+  const stages = [
+    { label: 'Approved', done: !!e.approved_by || !!e.started_at, active: false },
+    { label: 'Running', done: !!e.completed_at || failed, active: e.status === 'running' },
+    { label: failed ? 'Failed' : 'Completed', done: e.status === 'completed' || failed, active: false },
+  ];
+  return (
+    <ol className="mt-2 flex items-center gap-1.5" aria-label="Progress">
+      {stages.map((st, i) => (
+        <li key={st.label} className="flex items-center gap-1.5 text-xs text-muted">
+          <span aria-hidden="true" className={`h-2 w-2 rounded-full ${st.active ? 'animate-pulse bg-warn' : st.done ? (failed && i === 2 ? 'bg-risk' : 'bg-mint') : 'bg-white/20'}`} />
+          <span className={st.done || st.active ? 'text-fg/80' : ''}>{st.label}</span>
+          {i < stages.length - 1 && <span aria-hidden="true" className="mx-0.5 h-px w-3 bg-line" />}
+        </li>
+      ))}
+    </ol>
+  );
+}
+
 const formatDuration = (s: number) => {
   if (s < 60) return `${Math.round(s)} s`;
   const m = Math.floor(s / 60);
@@ -66,8 +87,8 @@ export const Optimizations: React.FC = () => {
   const count = (s: string) => executions.filter((e) => e.status === s).length;
 
   return (
-    <div>
-      <PageHeader title="Optimizations" description="Executions created when a recommendation is applied. A running execution finishes on its own after a few seconds." />
+    <div className="stagger">
+      <PageHeader title="Optimizations" description="Executions created when a recommendation is applied. In this demo a running execution finishes on a timer after a few seconds; no cloud account is touched." />
 
       <dl className="panel grid grid-cols-3 divide-x divide-line overflow-hidden">
         {[['Running', count('running'), 'text-warn'], ['Completed', count('completed'), 'text-mint'], ['Failed', count('failed'), 'text-risk']].map(([label, n, tone]) => (
@@ -107,7 +128,7 @@ export const Optimizations: React.FC = () => {
           />
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[860px]">
+            <table className="w-full min-w-[980px]">
               <thead className="border-b border-line">
                 <tr>
                   <th className="th pl-5" scope="col">Playbook</th>
@@ -129,6 +150,7 @@ export const Optimizations: React.FC = () => {
                     </th>
                     <td className="td">
                       <span className={`font-medium ${STATUS_TONE[e.status] ?? ''}`}>{e.status}</span>
+                      <RunSteps e={e} />
                       {e.error && <p className="mt-1 max-w-xs text-xs text-risk">{e.error}</p>}
                     </td>
                     <td className="td whitespace-nowrap text-muted">{when(e.started_at)}</td>

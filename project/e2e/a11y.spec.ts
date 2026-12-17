@@ -13,7 +13,7 @@ async function audit(page: Page) {
 test('landing page', async ({ page }) => { await page.goto('/'); await audit(page); });
 test('login page', async ({ page }) => {
   await page.goto('/');
-  await page.getByRole('button', { name: /^Sign in$/ }).first().click();
+  await page.getByRole('button', { name: /^Sign in to the demo/ }).click();
   await audit(page);
 });
 for (const s of SECTIONS) {

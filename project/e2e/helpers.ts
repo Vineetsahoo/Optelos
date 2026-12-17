@@ -4,7 +4,7 @@ export const SECTIONS = ['Overview', 'Cloud inventory', 'Recommendations', 'Opti
 
 export async function signIn(page: Page, email = 'admin@company.com') {
   await page.goto('/');
-  await page.getByRole('button', { name: /^Sign in$/ }).first().click();
+  await page.getByRole('button', { name: /^Sign in to the demo/ }).click();
   await page.locator('#email').fill(email);
   await page.locator('#password').fill('password123');
   await page.locator('button[type=submit]').click();
