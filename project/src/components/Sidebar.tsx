@@ -3,6 +3,7 @@ import { BarChart3, Cloud, Settings, Zap, Monitor, FileText, Brain, TrendingUp, 
 import { User as UserType } from '../types';
 import { apiService } from '../services/apiService';
 import { Wordmark } from './ui/Wordmark';
+import { useBackendStatus, statusText } from '../hooks/useBackendStatus';
 
 interface SidebarProps {
   activeSection: string;
@@ -34,7 +35,9 @@ const signOut = async () => {
   }
 };
 
-export const Sidebar: React.FC<SidebarProps> = ({ activeSection, onSectionChange, currentUser }) => (
+export const Sidebar: React.FC<SidebarProps> = ({ activeSection, onSectionChange, currentUser }) => {
+  const backend = useBackendStatus();
+  return (
   <aside className="shrink-0 border-line bg-void text-fg md:w-60 md:border-r">
   <div className="flex flex-col md:sticky md:top-0 md:h-dvh">
     <div className="flex items-center justify-between px-5 py-4 md:py-6">
@@ -69,7 +72,11 @@ export const Sidebar: React.FC<SidebarProps> = ({ activeSection, onSectionChange
     {currentUser && (
       <div className="mt-auto hidden border-t border-line p-4 md:block">
         <p className="truncate text-sm font-medium">{currentUser.name}</p>
-        <p className="mb-3 text-xs capitalize text-muted">{currentUser.role}</p>
+        <p className="text-xs capitalize text-muted">{currentUser.role}</p>
+        <p role="status" className="mb-3 mt-2 flex items-start gap-2 text-xs text-muted">
+          <span aria-hidden="true" className={`mt-1 h-1.5 w-1.5 shrink-0 rounded-full ${backend.state === 'up' ? 'bg-mint' : backend.state === 'down' ? 'bg-risk' : 'bg-warn'}`} />
+          {statusText(backend)}
+        </p>
         <button onClick={signOut} className="btn -ml-3 text-muted hover:bg-raised hover:text-fg">
           <LogOut className="h-4 w-4" aria-hidden="true" />
           Sign out
@@ -79,3 +86,4 @@ export const Sidebar: React.FC<SidebarProps> = ({ activeSection, onSectionChange
   </div>
   </aside>
 );
+};

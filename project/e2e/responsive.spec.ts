@@ -10,7 +10,7 @@ for (const w of WIDTHS) {
     await page.goto('/');
     await page.waitForTimeout(1200);
     expect(await overflow(page), 'landing').toBeLessThanOrEqual(1);
-    await page.getByRole('button', { name: /^Sign in$/ }).first().click();
+    await page.getByRole('button', { name: /^Sign in to the demo/ }).click();
     await page.waitForTimeout(900);
     expect(await overflow(page), 'login').toBeLessThanOrEqual(1);
     await page.locator('#email').fill('admin@company.com');

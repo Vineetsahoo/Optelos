@@ -6,7 +6,7 @@ test('landing page, sign in with a demo account and every section loads without 
   const bad: string[] = [];
   page.on('response', (r) => r.url().includes('/api/') && r.status() >= 400 && bad.push(`${r.status()} ${r.url()}`));
   await page.goto('/');
-  await expect(page.getByRole('heading', { level: 1 })).toContainText('Cut the');
+  await expect(page.getByRole('heading', { level: 1 })).toContainText('Audit the bill');
   await signIn(page);
   for (const s of SECTIONS) {
     await openSection(page, s);
@@ -19,7 +19,7 @@ test('landing page, sign in with a demo account and every section loads without 
 
 test('wrong password shows an error and stays on the form', async ({ page }) => {
   await page.goto('/');
-  await page.getByRole('button', { name: /^Sign in$/ }).first().click();
+  await page.getByRole('button', { name: /^Sign in to the demo/ }).click();
   await page.locator('#email').fill('admin@company.com');
   await page.locator('#password').fill('wrong-password');
   await page.locator('button[type=submit]').click();
@@ -39,7 +39,7 @@ test('a viewer sees the app but is refused write actions by the server', async (
   const reg = await request.post('http://localhost:8000/api/auth/register', { data: { email: `v${Date.now()}@e2e.test`, name: 'Viewer', password: 'password123' } });
   const email = (await reg.json()).email;
   await page.goto('/');
-  await page.getByRole('button', { name: /^Sign in$/ }).first().click();
+  await page.getByRole('button', { name: /^Sign in to the demo/ }).click();
   await page.locator('#email').fill(email);
   await page.locator('#password').fill('password123');
   await page.locator('button[type=submit]').click();

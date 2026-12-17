@@ -3,7 +3,7 @@ import { signIn } from './helpers';
 
 test('the whole sign-in works with the keyboard alone', async ({ page }) => {
   await page.goto('/');
-  await page.getByRole('button', { name: /^Sign in$/ }).first().focus();
+  await page.getByRole('button', { name: /^Sign in to the demo/ }).focus();
   await page.keyboard.press('Enter');
   await page.locator('#email').focus();
   await page.keyboard.type('admin@company.com');
@@ -37,7 +37,7 @@ test('the reduced-motion setting leaves all landing content visible', async ({ b
 test('text can be zoomed to 200% without losing the sign-in form', async ({ page }) => {
   await page.setViewportSize({ width: 640, height: 800 }); // 1280px at 200% zoom
   await page.goto('/');
-  await page.getByRole('button', { name: /^Sign in$/ }).first().click();
+  await page.getByRole('button', { name: /^Sign in to the demo/ }).click();
   await expect(page.locator('#email')).toBeVisible();
   await expect(page.locator('button[type=submit]')).toBeVisible();
 });

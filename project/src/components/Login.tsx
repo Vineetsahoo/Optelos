@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Wordmark } from './ui/Wordmark';
 import { login } from '../services/authService';
 import { User } from '../types';
+import { useBackendStatus, statusText } from '../hooks/useBackendStatus';
 
 const demoAccounts = [
   { email: 'admin@company.com', role: 'Admin' },
@@ -13,6 +14,7 @@ export function LoginScreen({ onLogin, onBack }: { onLogin: (user: User) => void
   const [password, setPassword] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState('');
+  const backend = useBackendStatus();
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -73,6 +75,9 @@ export function LoginScreen({ onLogin, onBack }: { onLogin: (user: User) => void
               />
             </div>
 
+            {(backend.state === 'waking' || backend.state === 'down' || (isLoading && backend.state !== 'up')) && (
+              <p role="status" className="rounded-md bg-warn/15 px-3 py-2 text-sm text-warn">{statusText(backend)}</p>
+            )}
             {error && (
               <p role="alert" className="rounded-md bg-risk/15 px-3 py-2 text-sm text-risk">{error}</p>
             )}
