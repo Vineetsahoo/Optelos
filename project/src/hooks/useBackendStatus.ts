@@ -10,7 +10,8 @@ export type BackendStatus =
 const healthUrl = () => `${(import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000/api').replace(/\/api\/?$/, '')}/health`;
 
 const WAKING_AFTER_MS = 3500; // free hosting sleeps when idle; the first request can take about a minute
-const GIVE_UP_MS = 90000;
+const GIVE_UP_MS = 120000;
+const RETRY_MS = 3000;
 
 /** Pings the backend once on mount. Doubles as a warm-up, so the sign-in that follows is fast. */
 export function useBackendStatus(): BackendStatus {
@@ -21,9 +22,16 @@ export function useBackendStatus(): BackendStatus {
     const started = performance.now();
     const wake = window.setTimeout(() => setStatus((s) => (s.state === 'checking' ? { state: 'waking' } : s)), WAKING_AFTER_MS);
     const giveUp = window.setTimeout(() => ctrl.abort(), GIVE_UP_MS);
-    fetch(healthUrl(), { signal: ctrl.signal, cache: 'no-store' })
+    // While the server boots, Render can answer with a 502 that has no CORS headers, so the browser sees a
+    // network error instead of a slow reply. Keep asking until it is up or the time budget is spent.
+    const ping = (): Promise<Response> =>
+      fetch(healthUrl(), { signal: ctrl.signal, cache: 'no-store' }).catch((e) => {
+        if (ctrl.signal.aborted) throw e;
+        return new Promise<Response>((res) => setTimeout(res, RETRY_MS)).then(ping);
+      });
+    ping()
       .then((r) => setStatus(r.ok ? { state: 'up', ms: Math.round(performance.now() - started) } : { state: 'down' }))
-      .catch(() => { if (!ctrl.signal.aborted || performance.now() - started >= GIVE_UP_MS) setStatus({ state: 'down' }); })
+      .catch(() => { if (performance.now() - started >= GIVE_UP_MS) setStatus({ state: 'down' }); })
       .finally(() => { window.clearTimeout(wake); window.clearTimeout(giveUp); });
     return () => { ctrl.abort(); window.clearTimeout(wake); window.clearTimeout(giveUp); };
   }, []);

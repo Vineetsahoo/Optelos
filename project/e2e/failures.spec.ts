@@ -80,3 +80,17 @@ test('the backend returning very long and empty text does not break the layout',
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
   expect(overflow).toBeLessThanOrEqual(1);
 });
+
+test('sign-in waits out a sleeping server instead of failing', async ({ page }) => {
+  // A free-tier server that is still booting gives the browser a network error, then answers
+  let calls = 0;
+  await page.route(/\/api\/auth\/login/, (r) => (++calls <= 2 ? r.abort('failed') : r.continue()));
+  await page.goto('/');
+  await page.getByRole('button', { name: /^Sign in to the demo/ }).click();
+  await page.locator('#email').fill('admin@company.com');
+  await page.locator('#password').fill('password123');
+  await page.locator('button[type=submit]').click();
+  await expect(page.locator('aside')).toBeVisible({ timeout: 30_000 });
+  expect(calls).toBeGreaterThan(2);
+  await expect(page.getByText(/not available|not reachable/i)).toHaveCount(0);
+});

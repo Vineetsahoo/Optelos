@@ -1,5 +1,6 @@
 import { User } from '../types';
 import { apiService } from './apiService';
+import { retryWhileWaking } from '../utils/coldStart';
 
 const TOKEN_KEY = 'auth_token';
 const USER_KEY = 'current_user';
@@ -13,7 +14,7 @@ interface BackendUser extends Omit<User, 'createdAt' | 'lastLoginAt' | 'isActive
 
 export async function login(email: string, password: string): Promise<User> {
   try {
-    const res = (await apiService.login(email, password)) as { access_token: string; user: BackendUser };
+    const res = (await retryWhileWaking(() => apiService.login(email, password))) as { access_token: string; user: BackendUser };
     const u = res.user;
     const user: User = {
       id: u.id,
