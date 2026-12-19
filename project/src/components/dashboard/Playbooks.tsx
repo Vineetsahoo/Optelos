@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { EmptyState } from '../ui/EmptyState';
 import { apiService } from '../../services/apiService';
 import { PageHeader } from '../ui/PageHeader';
+import { Icon } from '../ui/Icon';
 
 interface Playbook {
   id: string;
@@ -50,7 +51,7 @@ export const Playbooks: React.FC = () => {
             <li key={p.id} className="panel overflow-hidden">
               <div className="flex flex-wrap items-center gap-x-6 gap-y-3 px-5 py-4">
                 <div className="min-w-0 flex-1 basis-72">
-                  <p className="font-medium">{p.name}</p>
+                  <p className="font-display text-xl font-bold">{p.name}</p>
                   <p className="mt-0.5 text-sm text-muted">{p.description}</p>
                   <p className="mt-2 text-xs text-muted">
                     <span className="font-mono">{p.id}</span> · by {p.created_by} · updated {date.format(new Date(p.updated_at))}
@@ -60,11 +61,23 @@ export const Playbooks: React.FC = () => {
                   <button onClick={() => setOpenId(openId === p.id ? '' : p.id)} aria-expanded={openId === p.id} className="btn btn-quiet">
                     {openId === p.id ? 'Hide code' : 'View code'}
                   </button>
-                  <button onClick={() => download(p)} className="btn btn-quiet">Download</button>
+                  <button onClick={() => download(p)} className="btn btn-quiet"><Icon name="down" className="h-4 w-4" />Download</button>
                 </div>
               </div>
               {openId === p.id && (
-                <pre className="page-in max-h-96 overflow-auto border-t border-line bg-void p-5 font-mono text-xs leading-relaxed text-fg/80"><code>{p.content}</code></pre>
+                <div className="page-in mx-5 mb-5 overflow-hidden rounded-xl bg-[#F3EEE0] text-[#141210]">
+                  <p className="border-b border-black/10 px-5 py-2.5 font-mono text-xs text-[#5E584B]">{p.id}.yml</p>
+                  <pre className="max-h-96 overflow-auto py-4 font-mono text-xs leading-relaxed">
+                    <code className="block w-max min-w-full">
+                      {p.content.replace(/\n$/, '').split('\n').map((line, i) => (
+                        <span key={i} className="flex">
+                          <span aria-hidden="true" className="sticky left-0 w-12 shrink-0 select-none bg-[#F3EEE0] pr-4 text-right text-[#8A8374]">{i + 1}</span>
+                          <span className="whitespace-pre pr-5">{line || ' '}</span>
+                        </span>
+                      ))}
+                    </code>
+                  </pre>
+                </div>
               )}
             </li>
           ))}

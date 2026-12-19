@@ -18,8 +18,8 @@ const selectClass = 'rounded-full border border-line bg-surface px-4 py-2.5 text
 const DEMO = <p className="mt-3 text-xs text-muted">Demo data: the backend generates these numbers.</p>;
 
 const Section: React.FC<{ title: string; children: React.ReactNode }> = ({ title, children }) => (
-  <section aria-label={title} className="panel mt-6 min-w-0 px-5 py-5">
-    <h2 className="text-base font-medium">{title}</h2>
+  <section aria-label={title} className="panel mt-6 min-w-0 px-6 py-5">
+    <h2 className="font-display text-lg font-bold">{title}</h2>
     <div className="mt-4">{children}</div>
   </section>
 );
@@ -41,8 +41,15 @@ const CostChart: React.FC<{ points: { date: Date; cost: number }[] }> = ({ point
           <text x={L - 8} y={y(max * t) + 4} textAnchor="end" className="fill-muted" fontSize="11">{money.format(max * t)}</text>
         </g>
       ))}
-      <path d={area} fill="#FF5B1F" fillOpacity="0.15" />
-      <path d={line} fill="none" stroke="#FF5B1F" strokeWidth="2" strokeLinejoin="round" />
+      <defs>
+        <linearGradient id="cost-fill" x1="0" x2="0" y1="0" y2="1">
+          <stop offset="0" stopColor="#FF5B1F" stopOpacity="0.35" />
+          <stop offset="1" stopColor="#FF5B1F" stopOpacity="0" />
+        </linearGradient>
+      </defs>
+      <path d={area} fill="url(#cost-fill)" />
+      <path d={line} fill="none" stroke="#FF5B1F" strokeWidth="2.5" strokeLinejoin="round" strokeLinecap="round" />
+      <circle cx={x(points.length - 1)} cy={y(last.cost)} r="5" fill="#F3EBB5" />
       <text x={L} y={H - 6} className="fill-muted" fontSize="11">{shortDate.format(first.date)}</text>
       <text x={W - R} y={H - 6} textAnchor="end" className="fill-muted" fontSize="11">{shortDate.format(last.date)}</text>
     </svg>
@@ -53,9 +60,9 @@ const Bar: React.FC<{ label: string; sub?: string; value: string; pct: number; c
   <li>
     <div className="flex items-baseline justify-between gap-4 text-sm">
       <span className="min-w-0 truncate">{label}{sub && <span className="ml-2 text-xs text-muted">{sub}</span>}</span>
-      <span className="shrink-0">{value}</span>
+      <span className="shrink-0 font-mono text-xs text-muted">{value}</span>
     </div>
-    <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-raised" aria-hidden="true">
+    <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-raised" aria-hidden="true">
       <div className={`h-full rounded-full ${color}`} style={{ width: `${Math.max(0, Math.min(100, pct))}%` }} />
     </div>
   </li>
@@ -183,7 +190,7 @@ export const Analytics: React.FC = () => {
                   <ol className="flex h-44 min-w-[420px] items-end gap-2">
                     {forecast.map((f) => (
                       <li key={f.month} className="flex h-full flex-1 flex-col justify-end">
-                        <div className="rounded-t bg-ember" style={{ height: `${(f.projected_savings / maxForecast) * 100}%`, opacity: 0.4 + (f.confidence - 75) / 33 }}
+                        <div className="rounded-t-md bg-mint" style={{ height: `${(f.projected_savings / maxForecast) * 100}%`, opacity: Math.max(0.3, Math.min(1, f.confidence / 100)) }}
                           title={`Month ${f.month}: ${money.format(f.projected_savings)}, ${f.confidence}% confidence`} />
                         <span className="mt-1 text-center text-xs text-muted">{f.month}</span>
                       </li>

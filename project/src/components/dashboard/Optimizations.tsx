@@ -3,6 +3,7 @@ import { apiService } from '../../services/apiService';
 import { EmptyState } from '../ui/EmptyState';
 import { Skeleton } from '../ui/Skeleton';
 import { PageHeader } from '../ui/PageHeader';
+import { StatStrip } from '../ui/StatStrip';
 
 interface Execution {
   id: string;
@@ -21,7 +22,7 @@ interface Execution {
 const POLL_MS = 3000;
 const dateTime = new Intl.DateTimeFormat('en-US', { dateStyle: 'medium', timeStyle: 'medium' });
 const money = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' });
-const STATUS_TONE: Record<string, string> = { running: 'text-warn', completed: 'text-mint', failed: 'text-risk' };
+const STATUS_TONE: Record<string, string> = { running: 'text-ember', completed: 'text-mint', failed: 'text-risk' };
 
 // Stages come straight from the execution's own fields; nothing is estimated.
 function RunSteps({ e }: { e: Execution }) {
@@ -32,14 +33,19 @@ function RunSteps({ e }: { e: Execution }) {
     { label: failed ? 'Failed' : 'Completed', done: e.status === 'completed' || failed, active: false },
   ];
   return (
-    <ol className="mt-2 flex items-center gap-1.5" aria-label="Progress">
-      {stages.map((st, i) => (
-        <li key={st.label} className="flex items-center gap-1.5 text-xs text-muted">
-          <span aria-hidden="true" className={`h-2 w-2 rounded-full ${st.active ? 'animate-pulse bg-warn' : st.done ? (failed && i === 2 ? 'bg-risk' : 'bg-mint') : 'bg-white/20'}`} />
-          <span className={st.done || st.active ? 'text-fg/80' : ''}>{st.label}</span>
-          {i < stages.length - 1 && <span aria-hidden="true" className="mx-0.5 h-px w-3 bg-line" />}
-        </li>
-      ))}
+    <ol className="flex items-center gap-2" aria-label="Progress">
+      {stages.map((st, i) => {
+        const bad = failed && i === 2;
+        const tone = bad ? 'border-risk text-risk' : st.active ? 'border-ember text-ember' : st.done ? 'border-mint text-mint' : 'border-white/20 text-muted';
+        const fill = bad ? 'bg-risk' : st.done ? 'bg-mint' : '';
+        return (
+          <li key={st.label} className="flex items-center gap-2 text-xs">
+            <span aria-hidden="true" className={`relative h-[11px] w-[11px] shrink-0 rounded-full border-2 ${tone} ${fill} ${st.active ? 'step-pulse' : ''}`} />
+            <span className={tone.split(' ')[1]}>{st.label}</span>
+            {i < stages.length - 1 && <span aria-hidden="true" className={`h-0.5 w-6 ${stages[i + 1].done || stages[i + 1].active ? 'bg-mint' : 'bg-white/10'}`} />}
+          </li>
+        );
+      })}
     </ol>
   );
 }
@@ -90,30 +96,33 @@ export const Optimizations: React.FC = () => {
     <div className="stagger">
       <PageHeader title="Optimizations" description="Executions created when a recommendation is applied. In this demo a running execution finishes on a timer after a few seconds; no cloud account is touched." />
 
-      <dl className="panel grid grid-cols-3 divide-x divide-line overflow-hidden">
-        {[['Running', count('running'), 'text-warn'], ['Completed', count('completed'), 'text-mint'], ['Failed', count('failed'), 'text-risk']].map(([label, n, tone]) => (
-          <div key={label as string} className="px-5 py-4">
-            <dt className="text-sm text-muted">{label}</dt>
-            <dd className={`mt-1 font-display text-3xl font-semibold tracking-tight ${n ? tone : ''}`}>{n}</dd>
-          </div>
-        ))}
-      </dl>
+      <StatStrip
+        className="grid-cols-3 lg:grid-cols-3"
+        stats={[
+          { label: 'Running', value: count('running'), sub: 'in progress', tone: count('running') ? 'text-ember' : '' },
+          { label: 'Completed', value: count('completed'), sub: 'finished', tone: count('completed') ? 'text-mint' : '' },
+          { label: 'Failed', value: count('failed'), sub: 'need a look', tone: count('failed') ? 'text-risk' : '' },
+        ]}
+      />
 
       <div className="mt-6 flex flex-wrap items-center gap-3">
         <label htmlFor="exec-status" className="sr-only">Status</label>
         <select
           id="exec-status" value={filter} onChange={(e) => setFilter(e.target.value)}
-          className="rounded-full border border-line bg-surface px-4 py-2.5 text-sm text-fg focus:border-ember focus:outline-none"
+          className="rounded-xl border border-line bg-surface px-4 py-2.5 text-sm text-fg focus:border-ember focus:outline-none"
         >
           <option value="all">All statuses</option>
           <option value="running">Running</option>
           <option value="completed">Completed</option>
           <option value="failed">Failed</option>
         </select>
-        <p role="status" aria-live="polite" className="text-sm text-muted">{anyRunning ? 'Refreshing every 3 seconds while an execution is running…' : ''}</p>
+        <p role="status" aria-live="polite" className="flex items-center gap-2 text-sm text-muted">
+          {anyRunning && <><span aria-hidden="true" className="h-2 w-2 rounded-full bg-ember" />Refreshing every 3 seconds while an execution is running…</>}
+        </p>
       </div>
 
       <section aria-label="Executions" className="panel mt-4 overflow-hidden">
+        <h2 className="border-b border-line px-5 py-3.5 font-display text-lg font-bold">Executions</h2>
         {error ? (
           <p role="alert" className="px-5 py-6 text-sm text-risk">{error}</p>
         ) : loading ? (
@@ -149,7 +158,7 @@ export const Optimizations: React.FC = () => {
                       <p className="font-mono text-xs text-muted">{e.id}</p>
                     </th>
                     <td className="td">
-                      <span className={`font-medium ${STATUS_TONE[e.status] ?? ''}`}>{e.status}</span>
+                      <span className={`mb-1.5 block font-medium ${STATUS_TONE[e.status] ?? ''}`}>{e.status}</span>
                       <RunSteps e={e} />
                       {e.error && <p className="mt-1 max-w-xs text-xs text-risk">{e.error}</p>}
                     </td>
@@ -158,7 +167,7 @@ export const Optimizations: React.FC = () => {
                     <td className="td whitespace-nowrap">{durationOf(e)}</td>
                     <td className="td">{e.resources_affected.length}</td>
                     <td className="td text-muted">{e.approved_by ?? '—'}</td>
-                    <td className="td pr-5 text-right">{e.actual_savings != null ? money.format(e.actual_savings) : '—'}</td>
+                    <td className="td pr-5 text-right font-medium text-mint">{e.actual_savings != null ? money.format(e.actual_savings) : '—'}</td>
                   </tr>
                 ))}
               </tbody>

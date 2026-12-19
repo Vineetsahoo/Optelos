@@ -2,6 +2,8 @@ import React, { useState } from 'react';
 import { Check } from 'lucide-react';
 import { apiService } from '../../services/apiService';
 import { formatUsd } from '../../utils/format';
+import { Pill } from './Pill';
+import { priorityTone } from './priorityTone';
 
 export interface RecommendationCardProps {
   id?: string;
@@ -11,12 +13,6 @@ export interface RecommendationCardProps {
   type: 'high' | 'medium' | 'low';
   onApply?: (id: string) => void;
 }
-
-const priorityStyle = {
-  high: 'bg-risk/15 text-risk',
-  medium: 'bg-warn/15 text-warn',
-  low: 'bg-mint/10 text-mint',
-};
 
 export const RecommendationCard: React.FC<RecommendationCardProps> = ({ id, title, impact, confidence, type, onApply }) => {
   const [status, setStatus] = useState<'idle' | 'applying' | 'applied'>('idle');
@@ -38,19 +34,17 @@ export const RecommendationCard: React.FC<RecommendationCardProps> = ({ id, titl
   };
 
   return (
-    <li className="px-5 py-4">
+    <li className="px-6 py-[18px]">
       <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
-        <div className="min-w-0 flex-1 basis-64">
-          <p className="font-medium">{title}</p>
-          <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted">
-            <span className={`rounded px-1.5 py-0.5 text-xs font-medium ${priorityStyle[type]}`}>
-              {type[0].toUpperCase() + type.slice(1)} priority
-            </span>
+        <div className="min-w-0 flex-1 basis-56">
+          <p className="font-display text-[17px] font-bold leading-snug">{title}</p>
+          <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted">
+            <Pill tone={priorityTone[type]}>{type[0].toUpperCase() + type.slice(1)} priority</Pill>
             <span>{confidence}% confidence</span>
           </div>
         </div>
         <p className="text-right">
-          <span className="text-lg font-semibold text-mint">{formatUsd(impact)}</span>
+          <span className="font-display text-2xl font-extrabold text-mint">{formatUsd(impact)}</span>
           <span className="block text-xs text-muted">saved per month</span>
         </p>
         <button onClick={handleApply} disabled={status !== 'idle'} className="btn btn-primary min-w-24">

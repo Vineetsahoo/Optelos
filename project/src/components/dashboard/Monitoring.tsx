@@ -21,6 +21,9 @@ const dateTime = new Intl.DateTimeFormat('en-US', { dateStyle: 'medium', timeSty
 const SEVERITY_TONE: Record<string, string> = {
   critical: 'text-risk', high: 'text-risk', error: 'text-risk', warning: 'text-warn', medium: 'text-warn', low: 'text-mint', info: 'text-muted',
 };
+const EDGE: Record<string, string> = {
+  critical: 'bg-risk', high: 'bg-risk', error: 'bg-risk', warning: 'bg-warn', medium: 'bg-warn',
+};
 const selectClass = 'rounded-full border border-line bg-surface px-4 py-2.5 text-sm text-fg focus:border-ember focus:outline-none';
 
 export const Monitoring: React.FC = () => {
@@ -124,19 +127,27 @@ export const Monitoring: React.FC = () => {
         ) : (
           <ul className="space-y-3">
             {rows.map((a) => (
-              <li key={a.id} className="panel px-5 py-4">
-                <div className="flex flex-wrap items-start gap-x-6 gap-y-3">
+              <li key={a.id} className="panel relative overflow-hidden py-5 pl-7 pr-6">
+                <span className={`absolute inset-y-0 left-0 w-1 ${EDGE[a.severity] ?? 'bg-muted'}`} aria-hidden="true" />
+                <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
                   <div className="min-w-0 flex-1 basis-72">
                     <p className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                      <span className={`text-xs font-medium uppercase tracking-wide ${SEVERITY_TONE[a.severity] ?? 'text-muted'}`}>{a.severity}</span>
-                      <span className="font-medium">{a.title}</span>
+                      <span className={`rounded-full bg-raised px-2.5 py-0.5 text-xs font-medium capitalize ${SEVERITY_TONE[a.severity] ?? 'text-muted'}`}>{a.severity}</span>
+                      <span className="font-display text-lg font-bold">{a.title}</span>
                     </p>
-                    <p className="mt-1 text-sm text-muted">{a.message}</p>
-                    <p className="mt-2 break-words text-xs text-muted">
-                      {a.type}{a.resource_id && <> · <span className="font-mono">{a.resource_id}</span></>} · raised {dateTime.format(new Date(a.created_at))}
-                      {a.acknowledged_at && <> · acknowledged {dateTime.format(new Date(a.acknowledged_at))}</>}
-                      {a.resolved_at && <> · resolved {dateTime.format(new Date(a.resolved_at))}</>}
-                    </p>
+                    <p className="mt-2 max-w-2xl text-sm leading-relaxed">{a.message}</p>
+                    <div className="mt-3 flex flex-wrap items-center gap-x-6 gap-y-2 text-xs text-muted">
+                      <span className="font-mono">{a.type}</span>
+                      {a.resource_id && <span className="break-all font-mono">{a.resource_id}</span>}
+                      <ol className="flex flex-wrap gap-x-5 gap-y-1">
+                        {[['Raised', a.created_at], ['Acknowledged', a.acknowledged_at], ['Resolved', a.resolved_at]].map(([label, at]) => (
+                          <li key={label} className={`flex items-center gap-1.5 ${at ? '' : 'text-muted/80'}`}>
+                            <i className={`h-2 w-2 rounded-full border-2 ${at ? 'border-mint bg-mint' : 'border-muted/50'}`} aria-hidden="true" />
+                            {label}{at && ` ${dateTime.format(new Date(at))}`}
+                          </li>
+                        ))}
+                      </ol>
+                    </div>
                   </div>
                   {!a.resolved_at && (
                     <div className="flex gap-2">
