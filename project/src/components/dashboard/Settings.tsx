@@ -1,13 +1,17 @@
 import React, { useEffect, useState } from 'react';
 import { apiService } from '../../services/apiService';
 import { PageHeader } from '../ui/PageHeader';
+import { Icon, IconName } from '../ui/Icon';
+import { User } from '../../types';
 
 // shortcut: these actions have no backend endpoint (or credentials form) yet; enable them once main.py implements them
 const COMING_SOON = 'Coming soon: not connected to the backend yet';
 
-const NOT_CONNECTED_NOTE = 'These controls are not connected to the backend yet, so changes are not saved.';
+const DEMO_NOTICE = 'This tab shows how the screen will look. Its controls are off until they save to the server.';
+const humanise = (p: string) => p.replace(/_/g, ' ');
+const dateFmt = new Intl.DateTimeFormat('en-US', { dateStyle: 'medium', timeStyle: 'short' });
 
-const badge = 'rounded px-1.5 py-0.5 text-xs font-medium';
+const badge = 'rounded-full px-2.5 py-0.5 text-xs font-medium';
 
 const PROVIDERS = [
   { id: 'aws', label: 'AWS', region: 'us-east-1' },
@@ -16,7 +20,7 @@ const PROVIDERS = [
   { id: 'digitalocean', label: 'DigitalOcean', region: 'nyc3' },
 ];
 
-export const Settings: React.FC = () => {
+export const Settings: React.FC<{ currentUser?: User | null }> = ({ currentUser }) => {
   const [activeTab, setActiveTab] = useState('providers');
   const [connected, setConnected] = useState<string[]>([]);
   const [busy, setBusy] = useState('');
@@ -41,23 +45,24 @@ export const Settings: React.FC = () => {
       setBusy('');
     }
   };
-  const tabs = [
-    { id: 'providers', name: 'Cloud providers' },
-    { id: 'security', name: 'Security' },
-    { id: 'notifications', name: 'Notifications' },
-    { id: 'database', name: 'Database' },
-    { id: 'api', name: 'API keys' }
+  const tabs: { id: string; name: string; icon: IconName; demo?: boolean }[] = [
+    { id: 'providers', name: 'Cloud providers', icon: 'inventory' },
+    { id: 'security', name: 'Security', icon: 'shield', demo: true },
+    { id: 'notifications', name: 'Notifications', icon: 'bell', demo: true },
+    { id: 'database', name: 'Database', icon: 'db', demo: true },
+    { id: 'api', name: 'API keys', icon: 'cloud-key', demo: true },
   ];
 
   const notificationOptions = ['Cost alerts', 'Optimization recommendations', 'Security alerts'];
 
-  const inputClass = 'w-full max-w-md rounded-md border border-line bg-surface px-3 py-2 text-sm text-fg placeholder:text-muted';
+  const inputClass = 'w-full max-w-md rounded-md border border-line bg-surface px-3 py-2 text-sm text-fg placeholder:text-muted disabled:opacity-50';
 
   return (
     <div className="stagger space-y-6">
       <PageHeader title="Settings" description="Provider connections, security, notifications and access for this workspace." />
 
-      <div role="tablist" aria-label="Settings sections" className="-mt-2 flex gap-1 overflow-x-auto border-b border-line">
+      <div className="grid gap-6 lg:grid-cols-[14rem_minmax(0,1fr)] lg:gap-8">
+      <div role="tablist" aria-label="Settings sections" aria-orientation="vertical" className="flex gap-1 self-start overflow-x-auto lg:flex-col">
         {tabs.map(tab => (
           <button
             key={tab.id}
@@ -66,50 +71,70 @@ export const Settings: React.FC = () => {
             aria-selected={activeTab === tab.id}
             aria-controls={`panel-${tab.id}`}
             onClick={() => setActiveTab(tab.id)}
-            className={`-mb-px whitespace-nowrap border-b-2 px-3 py-2.5 text-sm font-medium ${
-              activeTab === tab.id
-                ? 'border-ember text-fg'
-                : 'border-transparent text-muted hover:text-fg'
+            className={`flex items-center gap-3 whitespace-nowrap rounded-xl px-3 py-2.5 text-left text-sm font-medium ${
+              activeTab === tab.id ? 'bg-raised text-fg' : 'text-muted [@media(hover:hover)_and_(pointer:fine)]:hover:text-fg'
             }`}
           >
+            <Icon name={tab.icon} className="h-5 w-5 shrink-0" />
             {tab.name}
+            {tab.demo && <span className="ml-auto rounded-full border border-line px-2 py-px text-[11px] font-normal text-muted">demo</span>}
           </button>
         ))}
       </div>
 
+      <div className="min-w-0 space-y-6">
       {activeTab === 'providers' && (
-        <section role="tabpanel" id="panel-providers" aria-labelledby="tab-providers" className="panel">
-          <div className="px-5 py-4">
-            <h2 className="font-display text-base font-semibold">Cloud provider connections</h2>
+        <>
+          <section role="tabpanel" id="panel-providers" aria-labelledby="tab-providers">
+            <h2 className="font-display text-xl font-bold">Cloud provider connections</h2>
             <p className="mt-1 text-sm text-muted">
               Connecting records the provider in the backend. Credentials are not validated or used yet, because the demo has no real cloud SDKs.
             </p>
-          </div>
-          <ul className="divide-y divide-line border-t border-line">
-            {PROVIDERS.map(({ id, label }) => {
-              const on = connected.includes(id);
-              return (
-                <li key={id} className="flex flex-wrap items-center gap-x-6 gap-y-3 px-5 py-4">
-                  <p className="flex min-w-0 flex-1 basis-40 items-center gap-2.5 font-medium">
-                    <span className={`h-2 w-2 rounded-full ${on ? 'bg-mint' : 'bg-muted/50'}`} aria-hidden="true" />
-                    {label}
-                  </p>
-                  <span className={`${badge} ${on ? 'bg-mint/10 text-mint' : 'bg-raised text-muted'}`}>{on ? 'Connected' : 'Not connected'}</span>
-                  <button onClick={() => toggle(id, on)} disabled={busy === id} className={`btn ${on ? 'btn-quiet' : 'btn-primary'}`}>
-                    {busy === id ? 'Saving…' : on ? 'Disconnect' : 'Connect'}
-                  </button>
-                </li>
-              );
-            })}
-          </ul>
-          {providerError && <p role="alert" className="border-t border-line px-5 py-3 text-sm text-risk">{providerError}</p>}
-        </section>
+            <ul className="mt-4 grid gap-3.5 xl:grid-cols-2">
+              {PROVIDERS.map(({ id, label }) => {
+                const on = connected.includes(id);
+                return (
+                  <li key={id} className="panel flex items-center gap-4 px-5 py-4">
+                    <span className={`grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-raised font-display text-lg font-extrabold ${on ? 'text-ember' : 'text-muted'}`} aria-hidden="true">{label[0]}</span>
+                    <div className="min-w-0 flex-1">
+                      <p className="font-semibold">{label}</p>
+                      <span className={`mt-1 inline-block ${badge} ${on ? 'bg-mint/10 text-mint' : 'bg-raised text-muted'}`}>{on ? 'Connected' : 'Not connected'}</span>
+                    </div>
+                    <button onClick={() => toggle(id, on)} disabled={busy === id} className={`btn ${on ? 'btn-quiet' : 'btn-primary'}`}>
+                      {busy === id ? 'Saving…' : on ? 'Disconnect' : 'Connect'}
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+            {providerError && <p role="alert" className="mt-3 text-sm text-risk">{providerError}</p>}
+          </section>
+
+          {currentUser && (
+            <section aria-label="Your access" className="panel">
+              <div className="flex items-center justify-between gap-4 px-6 py-4">
+                <h2 className="font-display text-lg font-bold">Your access</h2>
+                <span className={`${badge} bg-ember/15 capitalize text-ember-300`}>{currentUser.role}</span>
+              </div>
+              {currentUser.permissions.length > 0 && (
+                <ul className="flex flex-wrap gap-2.5 border-t border-line px-6 py-5">
+                  {currentUser.permissions.map((p) => <li key={p} className={`${badge} bg-mint/10 text-mint`}>{humanise(p)}</li>)}
+                </ul>
+              )}
+              <p className="border-t border-line px-6 py-4 font-mono text-xs text-muted">
+                {currentUser.email}
+                {currentUser.lastLoginAt && <>, last sign-in {dateFmt.format(new Date(currentUser.lastLoginAt))}</>}
+              </p>
+            </section>
+          )}
+        </>
       )}
 
       {activeTab === 'security' && (
         <section role="tabpanel" id="panel-security" aria-labelledby="tab-security" className="panel">
           <div className="px-5 py-4">
             <h2 className="font-display text-base font-semibold">Security</h2>
+            <p className="mt-1 text-sm text-muted">{DEMO_NOTICE}</p>
           </div>
           <ul className="divide-y divide-line border-t border-line">
             <li className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 px-5 py-4">
@@ -127,7 +152,6 @@ export const Settings: React.FC = () => {
               <span className={`${badge} bg-mint/10 text-mint`}>Enabled</span>
             </li>
           </ul>
-          <p className="border-t border-line px-5 py-3 text-sm text-muted">Enable is not connected to the backend yet.</p>
         </section>
       )}
 
@@ -135,18 +159,18 @@ export const Settings: React.FC = () => {
         <section role="tabpanel" id="panel-notifications" aria-labelledby="tab-notifications" className="panel">
           <div className="px-5 py-4">
             <h2 className="font-display text-base font-semibold">Notification preferences</h2>
+            <p className="mt-1 text-sm text-muted">{DEMO_NOTICE}</p>
           </div>
           <ul className="divide-y divide-line border-t border-line">
             {notificationOptions.map((label) => (
               <li key={label}>
-                <label className="flex cursor-pointer items-center justify-between gap-4 px-5 py-4 text-sm font-medium">
+                <label className="flex items-center justify-between gap-4 px-5 py-4 text-sm font-medium">
                   {label}
-                  <input type="checkbox" className="h-4 w-4 rounded border-line accent-ember" defaultChecked />
+                  <input type="checkbox" className="h-4 w-4 rounded border-line accent-ember disabled:opacity-50" defaultChecked disabled />
                 </label>
               </li>
             ))}
           </ul>
-          <p className="border-t border-line px-5 py-3 text-sm text-muted">{NOT_CONNECTED_NOTE}</p>
         </section>
       )}
 
@@ -154,6 +178,7 @@ export const Settings: React.FC = () => {
         <section role="tabpanel" id="panel-database" aria-labelledby="tab-database" className="panel">
           <div className="px-5 py-4">
             <h2 className="font-display text-base font-semibold">Database configuration</h2>
+            <p className="mt-1 text-sm text-muted">{DEMO_NOTICE}</p>
           </div>
           <div className="space-y-5 border-t border-line px-5 py-4">
             <div>
@@ -163,18 +188,18 @@ export const Settings: React.FC = () => {
                 type="text"
                 className={`${inputClass} font-mono`}
                 placeholder="postgresql://user:pass@host:port/db"
+                disabled
               />
             </div>
             <div>
               <label htmlFor="db-backup" className="mb-1.5 block text-sm font-medium">Backup frequency</label>
-              <select id="db-backup" className={inputClass}>
+              <select id="db-backup" className={inputClass} disabled>
                 <option>Daily</option>
                 <option>Weekly</option>
                 <option>Monthly</option>
               </select>
             </div>
           </div>
-          <p className="border-t border-line px-5 py-3 text-sm text-muted">{NOT_CONNECTED_NOTE}</p>
         </section>
       )}
 
@@ -182,6 +207,7 @@ export const Settings: React.FC = () => {
         <section role="tabpanel" id="panel-api" aria-labelledby="tab-api" className="panel">
           <div className="px-5 py-4">
             <h2 className="font-display text-base font-semibold">API keys</h2>
+            <p className="mt-1 text-sm text-muted">{DEMO_NOTICE}</p>
           </div>
           <div className="overflow-x-auto border-t border-line">
             <table className="w-full min-w-[640px]">
@@ -208,9 +234,10 @@ export const Settings: React.FC = () => {
               </tbody>
             </table>
           </div>
-          <p className="border-t border-line px-5 py-3 text-sm text-muted">Regenerate and revoke are not connected to the backend yet.</p>
         </section>
       )}
+      </div>
+      </div>
     </div>
   );
 };

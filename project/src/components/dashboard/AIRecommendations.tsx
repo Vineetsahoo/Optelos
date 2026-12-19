@@ -1,16 +1,15 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { ChevronDown, Sparkles } from 'lucide-react';
 import { apiService, BackendRecommendation } from '../../services/apiService';
 import { PageHeader } from '../ui/PageHeader';
 import { CountUp } from '../ui/CountUp';
 import { EmptyState } from '../ui/EmptyState';
 import { Skeleton } from '../ui/Skeleton';
+import { Icon } from '../ui/Icon';
+import { Pill } from '../ui/Pill';
+import { priorityTone } from '../ui/priorityTone';
 
 const usd = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 });
 const CATEGORIES = ['all', 'compute', 'storage', 'database'];
-const priorityStyle: Record<string, string> = {
-  critical: 'bg-risk/15 text-risk', high: 'bg-risk/15 text-risk', medium: 'bg-warn/15 text-warn', low: 'bg-mint/10 text-mint',
-};
 const confidenceColor = (c: number) => (c >= 90 ? 'text-mint' : c >= 70 ? 'text-warn' : 'text-risk');
 
 interface CardState { open: boolean; busy: '' | 'apply' | 'playbook'; playbook: string; error: string }
@@ -74,7 +73,7 @@ export const AIRecommendations: React.FC = () => {
     }
   };
 
-  const shown = category === 'all' ? recs : recs.filter((r) => r.category === category);
+  const shown = (category === 'all' ? recs : recs.filter((r) => r.category === category)).slice().sort((a, b) => b.impact - a.impact);
   const open = recs.filter((r) => r.status === 'pending');
   const potential = open.reduce((s, r) => s + r.impact, 0);
 
@@ -82,13 +81,13 @@ export const AIRecommendations: React.FC = () => {
     <div className="stagger">
       <PageHeader title="Recommendations" description="Ranked changes that would lower the bill, with the reasoning and risks for each.">
         <button onClick={generate} disabled={generating} className="btn btn-primary">
-          <Sparkles className="h-4 w-4" aria-hidden="true" />
+          <Icon name="spark" className="h-4 w-4" />
           {generating ? 'Generating…' : 'Generate new'}
         </button>
       </PageHeader>
 
       <div className="mb-6">
-        <div className="font-display text-5xl font-bold tracking-tight text-mint">
+        <div className="font-display text-6xl font-extrabold tracking-tight text-mint">
           {loading ? <Skeleton className="h-12 w-40" /> : <CountUp value={potential} format={(n) => usd.format(n)} />}
         </div>
         <p className="mt-1 text-sm text-muted">
@@ -122,7 +121,7 @@ export const AIRecommendations: React.FC = () => {
         </div>
       ) : (
         <ul className="space-y-3">
-          {shown.map((r) => {
+          {shown.map((r, i) => {
             const s = cards[r.id] ?? blank;
             const applied = r.status !== 'pending';
             return (
@@ -130,18 +129,19 @@ export const AIRecommendations: React.FC = () => {
                 <div className="flex flex-wrap items-center gap-x-6 gap-y-3 px-5 py-4">
                   <button
                     onClick={() => patch(r.id, { open: !s.open })} aria-expanded={s.open} aria-controls={`rec-${r.id}`}
-                    className="flex min-w-0 flex-1 basis-72 items-start gap-3 text-left"
+                    className="flex min-w-0 flex-1 basis-56 items-start gap-3 text-left"
                   >
-                    <ChevronDown className={`mt-1 h-4 w-4 shrink-0 text-muted transition-transform duration-200 ease-out ${s.open ? 'rotate-180' : ''}`} aria-hidden="true" />
+                    <span className={`mt-0.5 w-7 shrink-0 font-display text-2xl font-extrabold leading-none ${i === 0 ? 'text-ember' : 'text-muted'}`} aria-hidden="true">{i + 1}</span>
                     <span className="min-w-0">
-                      <span className="block font-medium">{r.title}</span>
+                      <span className="block font-display text-[17px] font-bold leading-snug">{r.title}</span>
                       <span className="mt-0.5 block text-sm text-muted">{r.description}</span>
                     </span>
+                    <Icon name="chev" className={`ml-auto mt-1 h-5 w-5 shrink-0 transition-transform duration-200 ease-out ${s.open ? 'rotate-180' : ''}`} />
                   </button>
-                  <div className="flex items-center gap-4 text-sm">
-                    <span className={`rounded px-2 py-0.5 text-xs font-medium capitalize ${priorityStyle[r.priority] ?? 'bg-raised text-muted'}`}>{r.priority}</span>
+                  <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
+                    <Pill tone={priorityTone[r.priority] ?? 'plain'} className="capitalize">{r.priority}</Pill>
                     <span className={confidenceColor(r.confidence)}>{r.confidence}% sure</span>
-                    <span className="font-display text-xl font-semibold text-mint">{usd.format(r.impact)}<span className="text-sm font-normal text-muted">/mo</span></span>
+                    <span className="font-display text-2xl font-extrabold text-mint">{usd.format(r.impact)}<span className="text-sm font-normal text-muted">/mo</span></span>
                   </div>
                   {applied ? (
                     <span className="rounded-full bg-mint/10 px-4 py-2 text-sm font-medium capitalize text-mint">{r.status}</span>
