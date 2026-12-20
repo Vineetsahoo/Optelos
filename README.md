@@ -88,7 +88,9 @@ The backend checks these on every request that changes something.
 ```
 project/
 ├── backend/
-│   ├── main.py            # FastAPI app: API routes, auth, sample data
+│   ├── main.py            # entry point (main:app); re-exports from app/
+│   ├── app/               # models, store, auth, persistence, realtime, factory
+│   │   └── routers/       # one file per API area (auth, resources, alerts, ...)
 │   ├── test_main.py       # Backend tests (pytest)
 │   ├── requirements.txt      (locked runtime set; edit requirements.in and re-freeze)
 │   ├── requirements-dev.txt  (test and scan tools)
