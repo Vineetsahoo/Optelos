@@ -2,11 +2,11 @@ from fastapi import APIRouter, HTTPException, Depends
 from typing import List, Optional
 from datetime import datetime
 import logging
-
 from app.models import AIRecommendation, PlaybookExecution, User
 from app.auth import get_current_user, require
-from app.store import data_store
+from app import repo
 from app.realtime import manager
+
 logger = logging.getLogger(__name__)
 
 router = APIRouter()
@@ -19,14 +19,11 @@ async def get_recommendations(
     current_user: User = Depends(get_current_user)
 ):
     """Get AI recommendations with optional filtering"""
-    recommendations = data_store.recommendations
-    
+    recommendations = repo.list_recommendations()
     if priority:
         recommendations = [r for r in recommendations if r.priority == priority]
-    
     if category:
         recommendations = [r for r in recommendations if r.category == category]
-    
     return sorted(recommendations, key=lambda x: x.created_at, reverse=True)
 
 @router.post("/api/recommendations/generate")
@@ -49,16 +46,13 @@ async def generate_recommendations(
         playbook_template="downsize-instance.yml",
         created_at=datetime.now()
     )
-    
-    data_store.recommendations.append(new_recommendation)
-    
+    repo.add_recommendation(new_recommendation)
     # Broadcast new recommendation
     await manager.broadcast({
         "type": "new_recommendation",
         "recommendation": new_recommendation.model_dump(mode="json"),
         "timestamp": datetime.now().isoformat()
     })
-    
     return {"message": "AI recommendations generated", "count": 1}
 
 @router.post("/api/recommendations/{recommendation_id}/apply")
@@ -66,12 +60,13 @@ async def apply_recommendation(
     recommendation_id: str,
     current_user: User = Depends(require("execute_playbooks"))
 ):
-    recommendation = next((r for r in data_store.recommendations if r.id == recommendation_id), None)
+    recommendation = repo.get_recommendation(recommendation_id)
     if not recommendation:
         raise HTTPException(status_code=404, detail="Recommendation not found")
-    if recommendation.status != "pending":
-        raise HTTPException(status_code=409, detail=f"Recommendation is already {recommendation.status}")
-
+    # One conditional UPDATE decides which of several simultaneous requests wins
+    if not repo.claim_recommendation(recommendation_id):
+        current = repo.get_recommendation(recommendation_id)
+        raise HTTPException(status_code=409, detail=f"Recommendation is already {current.status if current else 'applied'}")
     # Create execution record
     execution = PlaybookExecution(
         id=f"exec-{datetime.now().timestamp()}",
@@ -82,18 +77,11 @@ async def apply_recommendation(
         triggered_by="user",
         approved_by=current_user.email
     )
-    
-    data_store.executions.append(execution)
-    
-    # Update recommendation status
-    recommendation.status = "applied"
-    
+    repo.add_execution(execution)
     # Broadcast execution started
     await manager.broadcast({
         "type": "execution_started",
         "execution": execution.model_dump(mode="json"),
         "timestamp": datetime.now().isoformat()
     })
-    
     return {"message": "Recommendation applied", "execution_id": execution.id}
-

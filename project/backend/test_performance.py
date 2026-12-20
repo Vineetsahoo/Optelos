@@ -30,8 +30,8 @@ def test_read_endpoints_stay_fast_and_error_free_under_parallel_load():
 
 
 def test_password_hash_cost_is_in_a_safe_range():
-    from main import data_store
+    from app.passwords import hash_password
     t = time.perf_counter()
-    data_store._hash_password("x" * 20)
+    hash_password("x" * 20)
     took = time.perf_counter() - t
     assert 0.01 < took < 1.0, f"{took:.3f}s per hash: too fast to resist guessing, or slow enough to be a DoS lever"

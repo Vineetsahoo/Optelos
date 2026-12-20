@@ -28,13 +28,13 @@ Last full run: 2026-12-05, Python 3.13, Node 22, Chromium (Playwright 1.63).
 | Keyboard, focus, reduced motion, zoom | Playwright | 5 | Pass |
 | Build and bundle size | Vite | 1 | 393 kB JS (136 kB gzip), 37 kB CSS |
 
-Backend total: 206 tests (23 of them are the original functional tests). Browser total: 88 tests (`npx playwright test --list`). Unit tests: 5 (`npm test`).
+Backend total: 202 tests (23 of them are the original functional tests). Browser total: 88 tests (`npx playwright test --list`). Unit tests: 5 (`npm test`).
 
 ## How to run
 
 ```bash
 # Backend (from project/backend, with requirements.txt installed plus: pip install -r requirements-dev.txt)
-python -m pytest -q                      # all 206 tests, about 2 minutes
+python -m pytest -q                      # all 202 tests, about 2 minutes
 bandit -q -r main.py -ll                 # static security scan
 pip-audit -r requirements.txt            # known vulnerabilities in dependencies
 
@@ -47,7 +47,7 @@ npx playwright install chromium         # first time only
 npx playwright test                      # about 6 minutes
 npx playwright test a11y                 # one file
 
-# Load and soak (start the backend first with DATA_FILE= LOGIN_MAX_FAILURES=100000)
+# Load and soak (start the backend first with LOGIN_MAX_FAILURES=100000)
 python loadtest.py --requests 3000 --concurrency 50
 python loadtest.py --requests 30000 --pid <uvicorn pid>     # also reports memory growth (Linux)
 ```
@@ -131,7 +131,7 @@ These are normal in larger organisations and were **not** done. Do not read thei
 | Real devices and slow networks | Only emulated viewports | Test on a real phone; throttle the network in browser devtools |
 | Penetration test by a human, and a dynamic scanner such as OWASP ZAP | Not available here; the tests above are hand-written equivalents | Run ZAP against the running app before any public launch |
 | Python 3.10, 3.11, 3.14 and Node 20 | Only Python 3.13 and Node 22 here (CI uses Python 3.12 and Node 22) | Add a version matrix to CI |
-| Multiple backend processes | State is in one JSON file; two workers would overwrite each other | Move to a database first (see the roadmap) |
+| Multiple backend processes | Data is in the database, so workers share it; the login throttle is still per process | Move the throttle to the database (epic E3) |
 | Real cloud accounts | The app has no real cloud connector yet | Contract and integration tests come with the first connector |
 | Large-scale load (thousands of users, several machines) | One shared CPU | Use k6 or Locust against a staging deployment |
 | Mutation testing | Slow and not set up | Try `mutmut` on the security-critical functions |

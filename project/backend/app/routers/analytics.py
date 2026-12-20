@@ -2,9 +2,9 @@ from fastapi import APIRouter, Depends, Query
 from typing import Optional
 from datetime import datetime, timedelta
 import logging, random
-
 from app.models import User
 from app.auth import get_current_user
+
 logger = logging.getLogger(__name__)
 
 router = APIRouter()
@@ -19,10 +19,8 @@ async def get_cost_metrics(
     """Get cost metrics with optional provider filtering"""
     base_date = datetime.now() - timedelta(days=days)
     metrics = []
-    
     for i in range(days):
         date = base_date + timedelta(days=i)
-        
         if not provider or provider == "aws":
             metrics.append({
                 "timestamp": date.isoformat(),
@@ -32,27 +30,24 @@ async def get_cost_metrics(
                 "utilization": round(60 + (i % 20) + random.uniform(-5, 5), 1),
                 "resource_count": 45 + (i % 3)
             })
-            
         if not provider or provider == "azure":
             metrics.append({
                 "timestamp": date.isoformat(),
-                "provider": "azure", 
+                "provider": "azure",
                 "service": "Virtual Machines",
                 "cost": round(650 + (i * 3) + (20 * (0.5 - abs(0.5 - (i % 8) / 8))), 2),
                 "utilization": round(70 + (i % 15) + random.uniform(-3, 3), 1),
                 "resource_count": 28 + (i % 2)
             })
-            
         if not provider or provider == "gcp":
             metrics.append({
                 "timestamp": date.isoformat(),
                 "provider": "gcp",
-                "service": "Compute Engine", 
+                "service": "Compute Engine",
                 "cost": round(350 + (i * 2) + (15 * (0.4 - abs(0.4 - (i % 12) / 12))), 2),
                 "utilization": round(75 + (i % 18) + random.uniform(-2, 2), 1),
                 "resource_count": 18 + (i % 2)
             })
-    
     return sorted(metrics, key=lambda x: x["timestamp"])
 
 @router.get("/api/analytics/cost-breakdown")
@@ -62,7 +57,6 @@ async def get_cost_breakdown(
 ):
     """Get cost breakdown by service and resource type"""
     breakdown = []
-    
     if not provider or provider == "aws":
         breakdown.extend([
             {"provider": "aws", "service": "EC2", "cost": 2834.50, "percentage": 45.2},
@@ -71,7 +65,6 @@ async def get_cost_breakdown(
             {"provider": "aws", "service": "EBS", "cost": 675.40, "percentage": 10.8},
             {"provider": "aws", "service": "Other", "cost": 300.00, "percentage": 4.8}
         ])
-    
     if not provider or provider == "azure":
         breakdown.extend([
             {"provider": "azure", "service": "Virtual Machines", "cost": 1950.00, "percentage": 52.1},
@@ -79,7 +72,6 @@ async def get_cost_breakdown(
             {"provider": "azure", "service": "Storage", "cost": 560.20, "percentage": 15.0},
             {"provider": "azure", "service": "App Service", "cost": 340.30, "percentage": 9.1}
         ])
-    
     if not provider or provider == "gcp":
         breakdown.extend([
             {"provider": "gcp", "service": "Compute Engine", "cost": 1250.75, "percentage": 48.5},
@@ -87,7 +79,6 @@ async def get_cost_breakdown(
             {"provider": "gcp", "service": "BigQuery", "cost": 425.50, "percentage": 16.5},
             {"provider": "gcp", "service": "Cloud SQL", "cost": 220.50, "percentage": 8.7}
         ])
-    
     return breakdown
 
 @router.get("/api/analytics/optimization-impact")
@@ -101,7 +92,7 @@ async def get_optimization_impact(current_user: User = Depends(get_current_user)
         "success_rate": 94.8,
         "top_categories": [
             {"category": "compute", "savings": 8234.50, "count": 67},
-            {"category": "storage", "savings": 4521.30, "count": 45}, 
+            {"category": "storage", "savings": 4521.30, "count": 45},
             {"category": "database", "savings": 2916.70, "count": 23},
             {"category": "network", "savings": 890.40, "count": 12}
         ]
@@ -115,7 +106,6 @@ async def get_savings_forecast(
     """Get savings forecast for specified months"""
     forecast = []
     base_savings = 8923
-    
     for i in range(months):
         month_savings = base_savings + (i * 150) + (500 * (0.3 + 0.7 * (i % 6) / 6))
         forecast.append({
@@ -123,6 +113,4 @@ async def get_savings_forecast(
             "projected_savings": round(month_savings, 2),
             "confidence": max(75, 95 - (i * 2))
         })
-    
     return forecast
-

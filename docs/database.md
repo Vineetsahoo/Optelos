@@ -1,0 +1,50 @@
+# Database design (v2, epic E2)
+
+The API stores everything in a SQL database through SQLAlchemy. `DATABASE_URL` chooses which one:
+
+| Where | DATABASE_URL | Notes |
+| --- | --- | --- |
+| Local development | not set | SQLite file `project/backend/optelos.db` (git-ignored) |
+| Tests | temporary SQLite file; CI also runs the suite on Postgres 16 | set by `conftest.py` unless you set it |
+| Docker Compose | `postgresql://optelos:…@db:5432/optelos` | see `project/docker-compose.yml` |
+| Render / Neon | the connection string the provider gives you | `postgres://` and `postgresql://` are accepted |
+
+Without `DATABASE_URL` on Render the API falls back to a SQLite file on the instance. The free instance has no persistent disk, so that file is lost on every restart and the demo data is seeded again; point `DATABASE_URL` at a Postgres database to keep data.
+
+On start the API runs `alembic upgrade head`, then seeds the sample data if the users table is empty. `python -m app.seed` does the same by hand and `python -m app.seed --reset` wipes and reseeds. All seeded records are sample data.
+
+## Tables
+
+```
+organizations 1───* users 1───* sessions
+      │
+      ├───* resources
+      ├───* recommendations
+      ├───* executions
+      ├───* alerts
+      ├───* playbooks
+      └───* provider_connections   (primary key: org_id + provider)
+```
+
+| Table | Holds | Notes |
+| --- | --- | --- |
+| organizations | one row per tenant | the baseline migration creates `org-demo` |
+| users | account, role, scrypt password hash | email is unique; permissions come from the role, they are not stored |
+| sessions | sign-in tokens | only the sha256 of the token is stored; rows expire after 24 hours and expired rows are deleted when a new session is created |
+| resources, recommendations, executions, alerts, playbooks | the dashboard data | list fields (tags, resource ids, risks) and `metadata` are JSON (JSONB on Postgres) |
+| provider_connections | which providers are connected and their region | secrets are accepted on connect and never stored |
+
+Every domain table has `org_id` already, filled with `org-demo`. Epic E3 turns that into a real per-request filter and adds memberships and per-org roles, so it needs no data migration.
+
+## Rules the code relies on
+
+- All access goes through `app/repo.py`; routers do not write SQL.
+- Each repository call is one transaction. Applying a recommendation is one conditional `UPDATE … WHERE status = 'pending'`, so of several simultaneous requests exactly one wins, even across workers. Registering an email is decided by the unique key.
+- Text containing a NUL byte cannot be stored in Postgres: sign-in treats such an email as unknown, and any other field returns 400.
+- Schema changes are Alembic migrations in `project/backend/migrations/`; a test checks that the models and the migrations describe the same schema and that migrations can be undone.
+
+## Known limits
+
+- Timestamps are stored without a time zone, in the server's local time, as before. Moving to UTC is planned for E8.
+- Handlers are `async` but call the database synchronously; that is fine at demo scale and gets revisited with the performance work.
+- Neon's free plan keeps 6 hours of restore history and Render's free Postgres expires after 30 days; the nightly dump and restore drill are in epic E8.

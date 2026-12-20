@@ -7,7 +7,6 @@ logger = logging.getLogger(__name__)
 router = APIRouter()
 
 # API Routes
-
 @router.get("/")
 async def root():
     return {"message": "AI Cloud Cost Optimizer API", "version": "1.0.0"}
@@ -15,4 +14,3 @@ async def root():
 @router.get("/health")
 async def health_check():
     return {"status": "healthy", "timestamp": datetime.now()}
-

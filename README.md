@@ -2,7 +2,7 @@
 
 A dashboard for finding and applying cloud cost savings across AWS, Azure and Google Cloud. It shows your resources and AI cost-saving recommendations, and generates an Ansible playbook for each change.
 
-> **Status: demo.** The backend runs on built-in sample data held in memory. It does not connect to real cloud accounts yet, and anything you change resets when the backend restarts.
+> **Status: demo.** The backend stores its data in a SQL database (SQLite by default, Postgres in Docker and on Render when `DATABASE_URL` is set) and starts from built-in sample data. It does not connect to real cloud accounts yet. Without a database URL on Render's free instance, changes are lost when it restarts.
 
 ## Tech stack
 
@@ -25,7 +25,7 @@ pip install -r requirements.txt   # exact pinned versions; add -r requirements-d
 python -m uvicorn main:app --reload --port 8000
 ```
 
-Or run the API in Docker: `docker compose up api` from `project/` (the `db` service is a placeholder for the database work in v2 epic E2).
+Or run the API and Postgres in Docker: `docker compose up` from `project/`. Without `DATABASE_URL` the API uses a local SQLite file; see [docs/database.md](docs/database.md).
 
 **2. Frontend** (http://localhost:3000)
 
@@ -54,7 +54,7 @@ Accounts created with **Register** are always **Viewer** (read only). An admin c
 |---|---|---|
 | `VITE_API_BASE_URL` | Frontend env (see `project/.env.example`) | `http://localhost:8000/api` |
 | `CORS_ORIGINS` | Backend env, comma-separated | `http://localhost:3000,http://localhost:5173` |
-| `DATA_FILE` | Backend env: where state is saved (empty turns saving off) | `project/backend/data.json` |
+| `DATABASE_URL` | Backend env: SQLAlchemy URL; `postgres://` URLs are accepted | SQLite file `project/backend/optelos.db` |
 | `EXECUTION_SECONDS` | Backend env: how long a demo execution "runs" | `5` |
 | `LOGIN_MAX_FAILURES` | Backend env: wrong passwords allowed per account and address per minute | `5` |
 | `MAX_BODY_BYTES` | Backend env: largest request body accepted | `1000000` |
@@ -89,7 +89,8 @@ The backend checks these on every request that changes something.
 project/
 ├── backend/
 │   ├── main.py            # entry point (main:app); re-exports from app/
-│   ├── app/               # models, store, auth, persistence, realtime, factory
+│   ├── app/               # models, orm, repo (all database access), auth, seed, realtime, factory
+│   ├── migrations/        # Alembic migrations
 │   │   └── routers/       # one file per API area (auth, resources, alerts, ...)
 │   ├── test_main.py       # Backend tests (pytest)
 │   ├── requirements.txt      (locked runtime set; edit requirements.in and re-freeze)
@@ -118,7 +119,7 @@ Run these from the `project/` folder.
 | `npm run type-check` | TypeScript check |
 | `npm run backend:dev` | Start the backend (with the venv active) |
 | `npm test` | Frontend smoke test (Jest) |
-| `pytest backend` | All 206 backend tests: functional, security, fuzz, concurrency, resilience, performance (about 2 minutes) |
+| `pytest backend` | All 202 backend tests: functional, security, fuzz, concurrency, resilience, performance (about 2 minutes) |
 | `npx playwright test` | 88 browser tests: end to end, failure injection, XSS, accessibility, responsive, keyboard (starts both servers) |
 
 ## API
@@ -161,5 +162,4 @@ Both deploy automatically when `main` changes. Things to know about the free pla
 ## Before using this in production
 
 - Connect the real cloud SDKs (boto3, Azure SDK, Google Cloud client) instead of the sample data.
-- Store users and data in a database. The demo saves everything to one JSON file (`project/backend/data.json`, set `DATA_FILE` to move it or `DATA_FILE=` to turn it off).
 - Build the endpoints behind the "Coming soon" buttons.

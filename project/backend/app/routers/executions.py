@@ -2,10 +2,10 @@ from fastapi import APIRouter, HTTPException, Depends
 from typing import List, Optional
 from datetime import datetime, timedelta
 import logging, os
-
 from app.models import PlaybookExecution, User
 from app.auth import get_current_user
-from app.store import data_store
+from app import repo
+
 logger = logging.getLogger(__name__)
 
 router = APIRouter()
@@ -16,14 +16,16 @@ EXECUTION_SECONDS = float(os.getenv("EXECUTION_SECONDS", "5"))
 
 def settle_executions() -> None:
     now = datetime.now()
-    for e in data_store.executions:
+    recs = repo.list_recommendations()
+    for e in repo.list_executions("running"):
         if e.status == "running" and e.started_at and (now - e.started_at).total_seconds() >= EXECUTION_SECONDS:
             e.status = "completed"
             e.completed_at = e.started_at + timedelta(seconds=EXECUTION_SECONDS)
             e.duration = round(EXECUTION_SECONDS)
-            rec = next((r for r in data_store.recommendations
+            rec = next((r for r in recs
                         if r.playbook_template == e.playbook_id and r.resource_ids == e.resources_affected), None)
             e.actual_savings = rec.impact if rec else None
+            repo.save_execution(e)
 
 @router.get("/api/executions", response_model=List[PlaybookExecution])
 async def get_executions(
@@ -32,11 +34,7 @@ async def get_executions(
 ):
     """Get playbook executions with optional status filtering"""
     settle_executions()
-    executions = data_store.executions
-    
-    if status:
-        executions = [e for e in executions if e.status == status]
-    
+    executions = repo.list_executions(status or None)
     return sorted(executions, key=lambda x: x.started_at or datetime.min, reverse=True)
 
 @router.get("/api/executions/{execution_id}")
@@ -46,9 +44,7 @@ async def get_execution(
 ):
     """Get specific execution by ID"""
     settle_executions()
-    execution = next((e for e in data_store.executions if e.id == execution_id), None)
+    execution = repo.get_execution(execution_id)
     if not execution:
         raise HTTPException(status_code=404, detail="Execution not found")
-    
     return execution
-

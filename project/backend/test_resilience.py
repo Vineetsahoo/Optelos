@@ -1,5 +1,5 @@
-"""Resilience / chaos tests: bad files, a full or unwritable disk, a crash while saving, memory growth."""
-import json
+"""Resilience / chaos tests: a crash during writes, table growth, bounded bookkeeping."""
+import sqlite3
 import os
 import signal
 import subprocess
@@ -7,57 +7,41 @@ import sys
 import time
 
 import httpx
-import pytest
 from fastapi.testclient import TestClient
 
 import main
-from app import persistence
+from datetime import datetime, timedelta
+
+from sqlalchemy import func, select
+
+from app import orm, repo
+from app.auth import create_access_token
+from app.db import session_scope
 from app.routers import auth as auth_router
 
 HERE = os.path.dirname(__file__)
 
 
-def test_a_failed_save_does_not_turn_a_successful_request_into_a_500(monkeypatch, tmp_path):
-    monkeypatch.setattr(persistence, "DATA_FILE", str(tmp_path / "missing-dir" / "data.json"))
-    c = TestClient(main.app, raise_server_exceptions=False)
-    r = c.post("/api/auth/register", json={"email": f"disk-{time.time_ns()}@res.test", "name": "d", "password": "pw123456!"})
-    assert r.status_code == 200, r.text
-
-
-@pytest.mark.parametrize("content", [
-    "", "{", "null", "[]", '{"users": 1}', '{"resources": "x"}', "\x00\x00\x00", "x" * 100_000,
-    json.dumps({"resources": [], "recommendations": [], "executions": [], "alerts": [], "playbooks": [], "users": {}, "credentials": {}, "tokens": {"k": ["a", "not-a-date"]}, "user_passwords": {}}),
-])
-def test_any_broken_state_file_falls_back_to_sample_data(monkeypatch, tmp_path, content):
-    f = tmp_path / "data.json"
-    f.write_text(content)
-    monkeypatch.setattr(persistence, "DATA_FILE", str(f))
-    users_before = dict(main.data_store.users)
-    main.load_state()  # must not raise
-    assert main.data_store.users == users_before
-
-
-def test_expired_tokens_are_cleaned_up_so_memory_cannot_grow_forever():
-    user = main.data_store.users["admin@company.com"]
-    for _ in range(50):
-        key = main._token_key(main.create_access_token(user))
-        email, _ = main.active_tokens[key]
-        main.active_tokens[key] = (email, main.datetime.now() - main.timedelta(hours=1))
-    main.create_access_token(user)
-    assert sum(1 for _, exp in main.active_tokens.values() if exp < main.datetime.now()) == 0
+def test_expired_sessions_are_cleaned_up_so_the_table_cannot_grow_forever():
+    user = repo.get_user_by_email("admin@company.com")
+    for i in range(50):
+        repo.add_session(f"expired-{i}", user.id, datetime.now() - timedelta(hours=1))
+    create_access_token(user)  # creating a session drops the expired ones
+    with session_scope() as s:
+        assert s.scalar(select(func.count()).select_from(orm.SessionRow).where(orm.SessionRow.expires_at < datetime.now())) == 0
 
 
 def test_failed_login_bookkeeping_is_bounded(monkeypatch):
     monkeypatch.setattr(auth_router, "LOGIN_MAX_FAILURES", 5)
     c = TestClient(main.app, raise_server_exceptions=False)
-    main.failed_logins.clear()
+    auth_router.failed_logins.clear()
     for i in range(300):
         c.post("/api/auth/login", json={"email": f"junk{i}@res.test", "password": "x" * 8})
-    assert len(main.failed_logins) <= 10_000
+    assert len(auth_router.failed_logins) <= 10_000
 
 
-def _start(port, data_file):
-    env = {**os.environ, "DATA_FILE": data_file, "EXECUTION_SECONDS": "0"}
+def _start(port, db_file):
+    env = {**os.environ, "DATABASE_URL": "sqlite:///" + db_file, "EXECUTION_SECONDS": "0"}
     p = subprocess.Popen([sys.executable, "-m", "uvicorn", "main:app", "--port", str(port), "--log-level", "warning"], cwd=HERE, env=env,
                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     for _ in range(100):
@@ -70,10 +54,10 @@ def _start(port, data_file):
     raise RuntimeError("server did not start")
 
 
-def test_kill_minus_nine_during_writes_never_corrupts_the_state_file(tmp_path):
-    data = str(tmp_path / "data.json")
+def test_kill_minus_nine_during_writes_leaves_a_usable_database(tmp_path):
+    db = str(tmp_path / "crash.db")
     port = 8731
-    p = _start(port, data)
+    p = _start(port, db)
     try:
         base = f"http://127.0.0.1:{port}"
         tok = httpx.post(base + "/api/auth/login", json={"email": "admin@company.com", "password": "password123"}).json()["access_token"]
@@ -90,8 +74,10 @@ def test_kill_minus_nine_during_writes_never_corrupts_the_state_file(tmp_path):
     finally:
         p.kill()
         p.wait()
-    json.load(open(data))  # the file on disk must still be complete JSON
-    p2 = _start(port + 1, data)
+    con = sqlite3.connect(db)
+    assert con.execute("PRAGMA integrity_check").fetchone() == ("ok",)  # the file on disk is intact
+    con.close()
+    p2 = _start(port + 1, db)
     try:
         r = httpx.post(f"http://127.0.0.1:{port + 1}/api/auth/login", json={"email": "admin@company.com", "password": "password123"})
         assert r.status_code == 200

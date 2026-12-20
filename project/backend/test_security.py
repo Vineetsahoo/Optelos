@@ -12,7 +12,11 @@ import pytest
 from fastapi.testclient import TestClient
 from fastapi.routing import APIRoute
 
-import main
+from datetime import datetime, timedelta
+
+from app import orm, repo
+from app.auth import _token_key, create_access_token
+from app.db import session_scope
 from app.routers import executions as executions_router
 from app.routers import auth as auth_router
 from main import app
@@ -111,13 +115,17 @@ def test_tampered_token_is_rejected():
         assert client.get("/api/auth/me", headers={"Authorization": f"Bearer {bad}"}).status_code == 401
 
 
+def _session_exists(key):
+    with session_scope() as s:
+        return s.get(orm.SessionRow, key) is not None
+
+
 def test_expired_token_is_rejected_and_removed():
-    token = main.create_access_token(main.data_store.users["admin@company.com"])
-    key = main._token_key(token)
-    email, _ = main.active_tokens[key]
-    main.active_tokens[key] = (email, main.datetime.now() - main.timedelta(seconds=1))
+    token = create_access_token(repo.get_user_by_email("admin@company.com"))
+    key = _token_key(token)
+    repo.set_session_expiry(key, datetime.now() - timedelta(seconds=1))
     assert client.get("/api/auth/me", headers={"Authorization": f"Bearer {token}"}).status_code == 401
-    assert key not in main.active_tokens
+    assert repo.get_session_user(key) is None and not _session_exists(key)
 
 
 def test_token_stops_working_when_the_user_is_deactivated(roles):
