@@ -1,0 +1,84 @@
+from fastapi import FastAPI, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
+from fastapi.middleware.cors import CORSMiddleware
+from contextlib import asynccontextmanager
+import asyncio, logging, os, uuid
+
+from app import persistence
+from app.persistence import save_state, load_state
+from app.realtime import generate_periodic_alerts
+from app.routers import system, auth, resources, recommendations, executions, alerts, analytics, providers, playbooks, dashboard, users, ws
+
+# Set up logging
+logging.basicConfig(level=logging.INFO)
+logger = logging.getLogger(__name__)
+
+# Lifespan event handler
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    # Startup
+    alerts_task = asyncio.create_task(generate_periodic_alerts())  # keep a reference or it can be garbage collected
+    logger.info("AI Cloud Cost Optimizer API started successfully")
+    yield
+    # Shutdown
+    alerts_task.cancel()
+    logger.info("AI Cloud Cost Optimizer API shutting down")
+
+app = FastAPI(
+    title="AI Cloud Cost Optimizer API",
+    description="Backend API for AI-powered cloud cost optimization platform",
+    version="1.0.0",
+    lifespan=lifespan
+)
+
+# Registered before CORS so CORS stays outermost: a crash then still reaches the browser as a readable
+# 500 with an id to find in the log, instead of a bare network/CORS error.
+MAX_BODY_BYTES = int(os.getenv("MAX_BODY_BYTES", "1000000"))
+SECURITY_HEADERS = {"X-Content-Type-Options": "nosniff", "X-Frame-Options": "DENY", "Referrer-Policy": "no-referrer"}
+
+@app.middleware("http")
+async def log_unhandled_errors(request: Request, call_next):
+    try:
+        # shortcut: only the Content-Length header is checked, so a chunked upload is not capped; put a proxy limit in front for production
+        if int(request.headers.get("content-length") or 0) > MAX_BODY_BYTES:
+            response = JSONResponse(status_code=413, content={"detail": f"Request body is larger than {MAX_BODY_BYTES} bytes"})
+        else:
+            response = await call_next(request)
+            if request.method != "GET" and response.status_code < 400:
+                try:
+                    save_state()
+                except OSError:  # the change already happened in memory: say so in the log, don't tell the client it failed
+                    logger.exception("Could not save state to %s", persistence.DATA_FILE)
+    except Exception:
+        error_id = uuid.uuid4().hex[:8]
+        logger.exception("Unhandled error %s on %s %s", error_id, request.method, request.url.path)
+        response = JSONResponse(status_code=500, content={"detail": f"Internal server error (id {error_id}). See the backend log."})
+    response.headers.update(SECURITY_HEADERS)
+    return response
+
+@app.exception_handler(RequestValidationError)
+async def validation_failed(request: Request, exc: RequestValidationError):
+    # FastAPI's default body echoes the submitted value, and fails to serialise it when it is Infinity or NaN; send only where and why
+    return JSONResponse(status_code=422, content={"detail": [{"loc": e["loc"], "msg": e["msg"], "type": e["type"]} for e in exc.errors()]})
+
+@app.exception_handler(RecursionError)
+async def too_deeply_nested(request: Request, exc: RecursionError):
+    return JSONResponse(status_code=400, content={"detail": "Request body is nested too deeply"})
+
+
+# CORS middleware: comma-separated CORS_ORIGINS env var, defaulting to the local dev servers
+CORS_ORIGINS = [o.strip() for o in os.getenv("CORS_ORIGINS", "http://localhost:3000,http://localhost:5173").split(",") if o.strip()]
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=CORS_ORIGINS,
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+
+for _r in (system, auth, resources, recommendations, executions, alerts, analytics, providers, playbooks, dashboard, users, ws):
+    app.include_router(_r.router)
+
+load_state()

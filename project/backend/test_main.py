@@ -1,5 +1,7 @@
 from fastapi.testclient import TestClient
 
+from app import persistence
+from app.routers import executions as executions_router
 from main import app
 
 client = TestClient(app)
@@ -181,11 +183,11 @@ def test_execution_runs_then_completes(monkeypatch):
     import main
 
     h = login()
-    monkeypatch.setattr(main, "EXECUTION_SECONDS", 3600)
+    monkeypatch.setattr(executions_router, "EXECUTION_SECONDS", 3600)
     rec_id = next(r["id"] for r in client.get("/api/recommendations", headers=h).json() if r["status"] == "pending")
     exec_id = client.post(f"/api/recommendations/{rec_id}/apply", headers=h).json()["execution_id"]
     assert client.get(f"/api/executions/{exec_id}", headers=h).json()["status"] == "running"
-    monkeypatch.setattr(main, "EXECUTION_SECONDS", 0)
+    monkeypatch.setattr(executions_router, "EXECUTION_SECONDS", 0)
     done = client.get(f"/api/executions/{exec_id}", headers=h).json()
     assert done["status"] == "completed" and done["completed_at"] and done["duration"] == 0
     assert done["actual_savings"] is not None
@@ -204,7 +206,7 @@ def test_optimization_score_is_stable_and_rises_when_applied():
 def test_state_survives_a_restart_without_storing_secrets(monkeypatch, tmp_path):
     import main
 
-    monkeypatch.setattr(main, "DATA_FILE", str(tmp_path / "state.json"))
+    monkeypatch.setattr(persistence, "DATA_FILE", str(tmp_path / "state.json"))
     creds = {"email": "persist@x.com", "name": "P", "password": "pw123456"}
     client.post("/api/auth/register", json=creds)
     h = login(creds["email"], creds["password"])
@@ -227,7 +229,7 @@ def test_corrupt_state_file_does_not_stop_start_up(monkeypatch, tmp_path):
 
     bad = tmp_path / "bad.json"
     bad.write_text("{not json")
-    monkeypatch.setattr(main, "DATA_FILE", str(bad))
+    monkeypatch.setattr(persistence, "DATA_FILE", str(bad))
     main.load_state()  # logs and keeps the built-in data
     assert client.get("/api/resources", headers=login()).status_code == 200
 

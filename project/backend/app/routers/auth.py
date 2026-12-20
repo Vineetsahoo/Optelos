@@ -1,0 +1,94 @@
+from fastapi import APIRouter, HTTPException, Depends, Request
+from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
+from typing import List, Optional, Dict
+from datetime import datetime
+import logging, os, uuid, time
+
+from app.models import User, UserCreate, UserLogin, Token
+from app.auth import get_current_user, create_access_token, active_tokens, _token_key
+from app.store import data_store
+from app.roles import get_role_permissions
+logger = logging.getLogger(__name__)
+
+router = APIRouter()
+
+# Authentication endpoints
+LOGIN_MAX_FAILURES = int(os.getenv("LOGIN_MAX_FAILURES", "5"))
+LOGIN_WINDOW_SECONDS = 60
+failed_logins: Dict[str, List[float]] = {}  # "ip|email" -> times of recent failures (in memory, per process)
+_DUMMY_HASH = data_store._hash_password("not-a-real-password")  # lets unknown emails cost the same time as known ones
+
+def _recent_failures(key: str) -> List[float]:
+    cutoff = time.monotonic() - LOGIN_WINDOW_SECONDS
+    recent = [t for t in failed_logins.get(key, []) if t > cutoff]
+    if recent:
+        failed_logins[key] = recent
+    else:
+        failed_logins.pop(key, None)
+    return recent
+
+@router.post("/api/auth/login", response_model=Token)
+async def login(user_login: UserLogin, request: Request):
+    """Authenticate user and return token"""
+    email = user_login.email.strip().lower()
+    key = f"{request.client.host if request.client else '?'}|{email}"
+    if len(_recent_failures(key)) >= LOGIN_MAX_FAILURES:
+        raise HTTPException(status_code=429, detail="Too many failed sign-ins. Wait a minute and try again.", headers={"Retry-After": str(LOGIN_WINDOW_SECONDS)})
+    user = data_store.users.get(email)
+    stored_password = data_store.user_passwords.get(email) or _DUMMY_HASH
+    password_ok = data_store._verify_password(user_login.password, stored_password)
+    if not user or not password_ok:
+        if len(failed_logins) > 10_000:  # forget stale keys so random emails cannot grow this forever
+            for k in list(failed_logins):
+                _recent_failures(k)
+        failed_logins.setdefault(key, []).append(time.monotonic())
+        raise HTTPException(status_code=401, detail="Invalid email or password")
+    failed_logins.pop(key, None)
+    
+    if not user.is_active:
+        raise HTTPException(status_code=401, detail="User account is disabled")
+    
+    # Update last login
+    user.last_login_at = datetime.now()
+    
+    # Create token
+    access_token = create_access_token(user)
+    
+    return Token(access_token=access_token, user=user)
+
+@router.post("/api/auth/register", response_model=User)
+async def register(user_create: UserCreate):
+    """Register new user"""
+    email = user_create.email.strip().lower()
+    if email in data_store.users:
+        raise HTTPException(status_code=400, detail="Email already registered")
+    
+    # Self-registration is always "viewer"; an admin can raise the role via PUT /api/users/{id}
+    new_user = User(
+        id=f"user-{uuid.uuid4().hex[:8]}",
+        email=email,
+        name=user_create.name,
+        role="viewer",
+        permissions=get_role_permissions("viewer"),
+        created_at=datetime.now(),
+        is_active=True
+    )
+    
+    # Store user and password
+    data_store.users[new_user.email] = new_user
+    data_store.user_passwords[new_user.email] = data_store._hash_password(user_create.password)
+    
+    return new_user
+
+@router.get("/api/auth/me", response_model=User)
+async def get_current_user_profile(current_user: User = Depends(get_current_user)):
+    """Get current user profile"""
+    return current_user
+
+@router.post("/api/auth/logout")
+async def logout(credentials: Optional[HTTPAuthorizationCredentials] = Depends(HTTPBearer(auto_error=False))):
+    """Logout user and revoke the token server-side"""
+    if credentials:
+        active_tokens.pop(_token_key(credentials.credentials), None)
+    return {"message": "Logged out successfully"}
+

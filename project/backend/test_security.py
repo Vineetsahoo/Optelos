@@ -13,6 +13,8 @@ from fastapi.testclient import TestClient
 from fastapi.routing import APIRoute
 
 import main
+from app.routers import executions as executions_router
+from app.routers import auth as auth_router
 from main import app
 
 client = TestClient(app, raise_server_exceptions=False)
@@ -153,14 +155,14 @@ def test_login_takes_similar_time_for_unknown_and_known_users():
 
 
 def test_repeated_failed_logins_are_throttled(monkeypatch):
-    monkeypatch.setattr(main, "LOGIN_MAX_FAILURES", 5)
+    monkeypatch.setattr(auth_router, "LOGIN_MAX_FAILURES", 5)
     email = f"brute-{uuid.uuid4().hex[:6]}@sec.test"
     codes = [client.post("/api/auth/login", json={"email": email, "password": f"guess{i}"}).status_code for i in range(30)]
     assert 429 in codes, "30 wrong guesses in a row were never rate limited"
 
 
 def test_throttle_is_per_account_and_clears_after_a_good_login(monkeypatch):
-    monkeypatch.setattr(main, "LOGIN_MAX_FAILURES", 5)
+    monkeypatch.setattr(auth_router, "LOGIN_MAX_FAILURES", 5)
     for _ in range(4):
         client.post("/api/auth/login", json={"email": "analyst@company.com", "password": "wrong-password"})
     assert client.post("/api/auth/login", json={"email": "analyst@company.com", "password": "password123"}).status_code == 200
@@ -270,7 +272,7 @@ def test_errors_never_include_stack_traces_or_file_paths(roles):
 def test_unhandled_crash_returns_json_with_an_id_and_no_internals(monkeypatch, roles):
     def boom(*a, **k):
         raise RuntimeError("secret internal detail")
-    monkeypatch.setattr(main, "settle_executions", boom)
+    monkeypatch.setattr(executions_router, "settle_executions", boom)
     r = client.get("/api/executions", headers=roles["admin"])
     assert r.status_code == 500 and "id " in r.json()["detail"]
     assert "secret internal detail" not in r.text and "Traceback" not in r.text
