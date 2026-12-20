@@ -21,9 +21,11 @@ You need **Node.js 20.19+** (or 22.12+) and **Python 3.10+**. Run the backend an
 cd project/backend
 python -m venv venv
 source venv/bin/activate        # Windows: venv\Scripts\activate
-pip install -r requirements.txt
+pip install -r requirements.txt   # exact pinned versions; add -r requirements-dev.txt to run the tests
 python -m uvicorn main:app --reload --port 8000
 ```
+
+Or run the API in Docker: `docker compose up api` from `project/` (the `db` service is a placeholder for the database work in v2 epic E2).
 
 **2. Frontend** (http://localhost:3000)
 
@@ -88,7 +90,9 @@ project/
 ├── backend/
 │   ├── main.py            # FastAPI app: API routes, auth, sample data
 │   ├── test_main.py       # Backend tests (pytest)
-│   └── requirements.txt
+│   ├── requirements.txt      (locked runtime set; edit requirements.in and re-freeze)
+│   ├── requirements-dev.txt  (test and scan tools)
+│   └── Dockerfile
 ├── src/
 │   ├── components/
 │   │   ├── dashboard/     # One file per page (Overview, Inventory, Recommendations, ...)
@@ -112,8 +116,8 @@ Run these from the `project/` folder.
 | `npm run type-check` | TypeScript check |
 | `npm run backend:dev` | Start the backend (with the venv active) |
 | `npm test` | Frontend smoke test (Jest) |
-| `pytest backend` | All 205 backend tests: functional, security, fuzz, concurrency, resilience, performance (about 2 minutes) |
-| `npx playwright test` | 86 browser tests: end to end, failure injection, XSS, accessibility, responsive, keyboard (starts both servers) |
+| `pytest backend` | All 206 backend tests: functional, security, fuzz, concurrency, resilience, performance (about 2 minutes) |
+| `npx playwright test` | 88 browser tests: end to end, failure injection, XSS, accessibility, responsive, keyboard (starts both servers) |
 
 ## API
 

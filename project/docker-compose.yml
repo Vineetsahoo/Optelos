@@ -1,0 +1,24 @@
+# Local stack. The API still stores data in a JSON file until the database
+# work (epic E2) lands; the db service is here so that work has a target.
+services:
+  api:
+    build: ./backend
+    ports: ["8000:8000"]
+    environment:
+      CORS_ORIGINS: http://localhost:5173
+    volumes: ["api-data:/data"]
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: optelos
+      POSTGRES_PASSWORD: local-dev-only
+      POSTGRES_DB: optelos
+    ports: ["5432:5432"]
+    volumes: ["db-data:/var/lib/postgresql/data"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U optelos"]
+      interval: 5s
+      retries: 10
+volumes:
+  api-data:
+  db-data:
