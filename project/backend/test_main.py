@@ -1,6 +1,9 @@
+import uuid
+
 from fastapi.testclient import TestClient
 
-from app import persistence
+from app import repo
+from app.passwords import hash_password, verify_password
 from app.routers import executions as executions_router
 from main import app
 
@@ -169,19 +172,15 @@ def test_unhandled_error_is_logged_and_keeps_cors_headers(caplog):
 
 
 def test_passwords_are_salted_scrypt():
-    from main import data_store
-
-    hashes = list(data_store.user_passwords.values())
+    hashes = [repo.get_password_hash(u.email) for u in repo.list_users()]
     assert all(h.startswith("scrypt$") for h in hashes)
-    assert data_store._hash_password("same") != data_store._hash_password("same")  # random salt
-    assert data_store._verify_password("pw", data_store._hash_password("pw"))
-    assert not data_store._verify_password("nope", data_store._hash_password("pw"))
-    assert not data_store._verify_password("pw", "garbage")
+    assert hash_password("same") != hash_password("same")  # random salt
+    assert verify_password("pw", hash_password("pw"))
+    assert not verify_password("nope", hash_password("pw"))
+    assert not verify_password("pw", "garbage")
 
 
 def test_execution_runs_then_completes(monkeypatch):
-    import main
-
     h = login()
     monkeypatch.setattr(executions_router, "EXECUTION_SECONDS", 3600)
     rec_id = next(r["id"] for r in client.get("/api/recommendations", headers=h).json() if r["status"] == "pending")
@@ -203,43 +202,28 @@ def test_optimization_score_is_stable_and_rises_when_applied():
     assert score() > first
 
 
-def test_state_survives_a_restart_without_storing_secrets(monkeypatch, tmp_path):
-    import main
+def test_database_never_holds_provider_secrets_or_raw_tokens():
+    from sqlalchemy import text
 
-    monkeypatch.setattr(persistence, "DATA_FILE", str(tmp_path / "state.json"))
-    creds = {"email": "persist@x.com", "name": "P", "password": "pw123456"}
+    from app.db import engine
+
+    creds = {"email": f"persist-{uuid.uuid4().hex[:6]}@x.com", "name": "P", "password": "pw123456"}
     client.post("/api/auth/register", json=creds)
     h = login(creds["email"], creds["password"])
     admin = login()
     client.post("/api/providers/aws/connect", json={"provider": "aws", "region": "r1", "secret_key": "TOPSECRET"}, headers=admin)
-    raw = (tmp_path / "state.json").read_text()
-    assert "TOPSECRET" not in raw
-    assert h["Authorization"].split()[1] not in raw  # only token hashes are saved
-
-    # "restart": forget everything in memory, then load from the file
-    main.data_store.users.clear(); main.data_store.user_passwords.clear(); main.active_tokens.clear()
-    main.load_state()
-    assert client.get("/api/auth/me", headers=h).json()["email"] == "persist@x.com"
-    assert login(creds["email"], creds["password"])
-    assert main.data_store.credentials["aws"].secret_key is None
-
-
-def test_corrupt_state_file_does_not_stop_start_up(monkeypatch, tmp_path):
-    import main
-
-    bad = tmp_path / "bad.json"
-    bad.write_text("{not json")
-    monkeypatch.setattr(persistence, "DATA_FILE", str(bad))
-    main.load_state()  # logs and keeps the built-in data
-    assert client.get("/api/resources", headers=login()).status_code == 200
+    with engine.connect() as conn:
+        dump = " ".join(str(row) for t in ("provider_connections", "sessions", "users") for row in conn.execute(text(f"select * from {t}")))
+    assert "TOPSECRET" not in dump
+    assert h["Authorization"].split()[1] not in dump  # only token hashes are stored
+    assert repo.get_user_by_email(creds["email"]) is not None  # and the account is there for the next start
+    assert client.get("/api/providers", headers=admin).json()["connected_providers"] == ["aws"]
 
 
 def test_overview_matches_the_underlying_data_and_reports_provider_utilization():
-    import main
-
     body = client.get("/api/dashboard/overview", headers=login()).json()
-    assert body["total_resources"] == len(main.data_store.resources)
-    assert body["total_monthly_cost"] == round(sum(r.cost for r in main.data_store.resources), 2)
+    assert body["total_resources"] == len(repo.list_resources())
+    assert body["total_monthly_cost"] == round(sum(r.cost for r in repo.list_resources()), 2)
     assert sum(p["count"] for p in body["provider_breakdown"].values()) == body["total_resources"]
     for p in body["provider_breakdown"].values():
         assert 0 <= p["utilization"] <= 100

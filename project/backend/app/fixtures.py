@@ -197,9 +197,6 @@ class SampleData:
         self.users[admin_user.email] = admin_user
         self.users[analyst_user.email] = analyst_user
         
-        # Store hashed passwords (password123 for all users)
-        self.user_passwords[admin_user.email] = self._hash_password("password123")
-        self.user_passwords[analyst_user.email] = self._hash_password("password123")
     
     def _generate_initial_playbooks(self):
         """Generate initial mock playbooks"""
@@ -273,4 +270,14 @@ class SampleData:
       amazon.aws.ec2_vol:
         id: "{{ volume_id }}"
         state: absent"""
+
+
+
+class Sample(SampleData):
+    """Builds the demo records in memory; app.seed writes them to the database"""
+
+    def __init__(self):
+        self.resources, self.recommendations, self.alerts, self.playbooks = [], [], [], []
+        self.users = {}
+        self._init_mock_data()
 

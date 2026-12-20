@@ -167,12 +167,11 @@ of identified monthly savings that has been applied. Test: `test_optimization_sc
 **D-29 (was O-04) Vite/esbuild advisory.** Upgraded to Vite 7 and `@vitejs/plugin-react` 5 (needs Node 20.19+ or 22.12+).
 `npm audit` reports 0 vulnerabilities.
 
-**D-30 (was O-05) Everything lost on restart.** State is saved to one JSON file after each successful write and loaded
-at start-up, so users, sessions, recommendations and executions survive a restart. Provider secrets are never
-written, and only a hash of each token is saved. A corrupt file is logged and ignored. Tests:
-`test_state_survives_a_restart_without_storing_secrets`, `test_corrupt_state_file_does_not_stop_start_up`.
-*Spot it again:* data resets after a restart, or the file contains a secret. Single JSON file: use a database before
-running more than one backend process.
+**D-30 (was O-05) Everything lost on restart.** Fixed in two steps. First by saving to a JSON file; since v2 epic E2 all data
+and sessions live in a SQL database (`docs/database.md`). Provider secrets are never stored and only a hash of each token is.
+Tests: `test_database_never_holds_provider_secrets_or_raw_tokens`, `test_database.py`, and the same suite on Postgres in CI.
+*Spot it again:* data resets after a restart without a `DATABASE_URL` on a host with no persistent disk (Render free), or a
+table contains a secret or a raw token.
 
 **D-31 (was O-06) pydantic 1 on Python 3.14.** Migrated to pydantic 2 (`model_dump`, `model_config`); requirements are
 now `pydantic>=2,<3` and `fastapi>=0.115`. All backend tests pass on pydantic 2.14 / FastAPI 0.165, Python 3.13. Python 3.14 itself

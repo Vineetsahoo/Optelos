@@ -2,9 +2,9 @@ from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 from typing import Optional
 from datetime import datetime
 import json, logging
-
 from app.auth import verify_token
 from app.realtime import manager
+
 logger = logging.getLogger(__name__)
 
 router = APIRouter()
@@ -23,20 +23,16 @@ async def websocket_endpoint(websocket: WebSocket, token: Optional[str] = None):
             "type": "connection_established",
             "timestamp": datetime.now().isoformat()
         }))
-        
         while True:
             # Keep connection alive and handle incoming messages
             data = await websocket.receive_text()
             message = json.loads(data)
-            
             if message.get("type") == "heartbeat":
                 await websocket.send_text(json.dumps({
                     "type": "heartbeat_ack",
                     "timestamp": datetime.now().isoformat()
                 }))
-                
     except (WebSocketDisconnect, ValueError, AttributeError):  # bad JSON or a non-object message
         pass
     finally:
         manager.disconnect(websocket)
-

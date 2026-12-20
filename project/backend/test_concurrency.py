@@ -4,7 +4,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 from fastapi.testclient import TestClient
 
-import main
+from app import repo
 from main import app
 
 
@@ -20,12 +20,12 @@ def admin_headers():
 
 def test_parallel_apply_creates_exactly_one_execution():
     h = admin_headers()
-    pending = next(r for r in main.data_store.recommendations if r.status == "pending")
-    before = len(main.data_store.executions)
+    pending = next(r for r in repo.list_recommendations() if r.status == "pending")
+    before = len(repo.list_executions())
     with ThreadPoolExecutor(16) as pool:
         codes = list(pool.map(lambda _: call("POST", f"/api/recommendations/{pending.id}/apply", headers=h).status_code, range(16)))
     assert codes.count(200) == 1, codes
-    assert len(main.data_store.executions) == before + 1
+    assert len(repo.list_executions()) == before + 1
 
 
 def test_parallel_registration_of_one_email_creates_one_account():
@@ -33,7 +33,7 @@ def test_parallel_registration_of_one_email_creates_one_account():
     with ThreadPoolExecutor(16) as pool:
         codes = list(pool.map(lambda _: call("POST", "/api/auth/register", json={"email": email, "name": "r", "password": "pw123456!"}).status_code, range(16)))
     assert codes.count(200) == 1, codes
-    assert sum(1 for u in main.data_store.users if u == email) == 1
+    assert sum(1 for u in repo.list_users() if u.email == email) == 1
 
 
 def test_parallel_logins_all_succeed_with_unique_tokens():
@@ -56,7 +56,7 @@ def test_reads_and_writes_at_the_same_time_never_fail():
 
 def test_double_acknowledge_and_resolve_are_safe():
     h = admin_headers()
-    alert = main.data_store.alerts[0]
+    alert = repo.list_alerts()[0]
     with ThreadPoolExecutor(8) as pool:
         codes = list(pool.map(lambda i: call("POST", f"/api/alerts/{alert.id}/{'acknowledge' if i % 2 else 'resolve'}", headers=h).status_code, range(16)))
     assert all(c == 200 for c in codes), codes

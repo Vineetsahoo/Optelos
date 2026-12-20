@@ -2,12 +2,12 @@ from fastapi import APIRouter, HTTPException, Depends
 from typing import List, Optional
 from datetime import datetime
 import asyncio, logging, uuid, random
-
 from app.models import CloudResource, User
 from app.auth import get_current_user, require
-from app.store import data_store
+from app import repo
 from app.realtime import manager
 from app.roles import PROVIDERS
+
 logger = logging.getLogger(__name__)
 
 router = APIRouter()
@@ -20,15 +20,7 @@ async def get_resources(
     current_user: User = Depends(get_current_user)
 ):
     """Get cloud resources with optional filtering"""
-    resources = data_store.resources
-    
-    if provider and provider != "all":
-        resources = [r for r in resources if r.provider == provider]
-    
-    if status:
-        resources = [r for r in resources if r.status == status]
-    
-    return resources
+    return repo.list_resources(provider if provider and provider != "all" else None, status or None)
 
 @router.post("/api/resources/sync")
 async def sync_resources(
@@ -40,7 +32,6 @@ async def sync_resources(
     if provider and provider not in PROVIDERS:
         raise HTTPException(status_code=400, detail="Unsupported provider")
     await asyncio.sleep(2)  # Simulate API call delay
-
     # Only AWS has mock discovery; other providers add nothing
     added = 0
     if provider in (None, "aws"):
@@ -60,8 +51,7 @@ async def sync_resources(
             last_modified=datetime.now(),
             metadata={"instance_type": "t3.micro", "availability_zone": "us-west-2a"}
         )
-        data_store.resources.append(new_resource)
-
+        repo.add_resource(new_resource)
     # Broadcast update to WebSocket clients
     await manager.broadcast({
         "type": "resource_sync_completed",
@@ -69,6 +59,4 @@ async def sync_resources(
         "new_resources": added,
         "timestamp": datetime.now().isoformat()
     })
-    
     return {"message": "Resource sync completed", "provider": provider, "resources_added": added}
-

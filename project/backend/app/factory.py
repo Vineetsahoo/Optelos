@@ -2,11 +2,11 @@ from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
+from sqlalchemy.exc import DataError
 from contextlib import asynccontextmanager
 import asyncio, logging, os, uuid
 
-from app import persistence
-from app.persistence import save_state, load_state
+from app.seed import init_db
 from app.realtime import generate_periodic_alerts
 from app.routers import system, auth, resources, recommendations, executions, alerts, analytics, providers, playbooks, dashboard, users, ws
 
@@ -45,11 +45,6 @@ async def log_unhandled_errors(request: Request, call_next):
             response = JSONResponse(status_code=413, content={"detail": f"Request body is larger than {MAX_BODY_BYTES} bytes"})
         else:
             response = await call_next(request)
-            if request.method != "GET" and response.status_code < 400:
-                try:
-                    save_state()
-                except OSError:  # the change already happened in memory: say so in the log, don't tell the client it failed
-                    logger.exception("Could not save state to %s", persistence.DATA_FILE)
     except Exception:
         error_id = uuid.uuid4().hex[:8]
         logger.exception("Unhandled error %s on %s %s", error_id, request.method, request.url.path)
@@ -61,6 +56,11 @@ async def log_unhandled_errors(request: Request, call_next):
 async def validation_failed(request: Request, exc: RequestValidationError):
     # FastAPI's default body echoes the submitted value, and fails to serialise it when it is Infinity or NaN; send only where and why
     return JSONResponse(status_code=422, content={"detail": [{"loc": e["loc"], "msg": e["msg"], "type": e["type"]} for e in exc.errors()]})
+
+@app.exception_handler(DataError)
+async def unstorable_value(request: Request, exc: DataError):
+    # e.g. a NUL byte in text: Postgres refuses it, SQLite accepts it; either way the client gets a 400, not a 500
+    return JSONResponse(status_code=400, content={"detail": "The request contains a value the database cannot store"})
 
 @app.exception_handler(RecursionError)
 async def too_deeply_nested(request: Request, exc: RecursionError):
@@ -81,4 +81,4 @@ app.add_middleware(
 for _r in (system, auth, resources, recommendations, executions, alerts, analytics, providers, playbooks, dashboard, users, ws):
     app.include_router(_r.router)
 
-load_state()
+init_db()

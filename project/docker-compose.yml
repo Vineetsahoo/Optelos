@@ -1,12 +1,14 @@
-# Local stack. The API still stores data in a JSON file until the database
-# work (epic E2) lands; the db service is here so that work has a target.
+# Local stack: the API on Postgres. It migrates and seeds the demo data on first start.
 services:
   api:
     build: ./backend
     ports: ["8000:8000"]
     environment:
       CORS_ORIGINS: http://localhost:5173
-    volumes: ["api-data:/data"]
+      DATABASE_URL: postgresql://optelos:local-dev-only@db:5432/optelos
+    depends_on:
+      db:
+        condition: service_healthy
   db:
     image: postgres:16-alpine
     environment:
@@ -20,5 +22,4 @@ services:
       interval: 5s
       retries: 10
 volumes:
-  api-data:
   db-data:

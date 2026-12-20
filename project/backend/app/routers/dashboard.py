@@ -1,10 +1,10 @@
 from fastapi import APIRouter, Depends
 import logging
-
 from app.models import User
 from app.auth import get_current_user
-from app.store import data_store
+from app import repo
 from app.routers.executions import settle_executions
+
 logger = logging.getLogger(__name__)
 
 router = APIRouter()
@@ -14,22 +14,20 @@ router = APIRouter()
 async def get_dashboard_overview(current_user: User = Depends(get_current_user)):
     """Get dashboard overview data"""
     settle_executions()
-    total_cost = sum(r.cost for r in data_store.resources)
-    total_resources = len(data_store.resources)
-    pending_recommendations = len([r for r in data_store.recommendations if r.status == "pending"])
-    running_executions = len([e for e in data_store.executions if e.status == "running"])
-    
+    resources, recommendations = repo.list_resources(), repo.list_recommendations()
+    total_cost = sum(r.cost for r in resources)
+    total_resources = len(resources)
+    pending_recommendations = len([r for r in recommendations if r.status == "pending"])
+    running_executions = len(repo.list_executions("running"))
     # Calculate potential savings
-    potential_savings = sum(r.impact for r in data_store.recommendations if r.status == "pending")
-    
+    potential_savings = sum(r.impact for r in recommendations if r.status == "pending")
     # Share of identified monthly savings that has been applied (100 when there is nothing to apply)
-    applied = sum(r.impact for r in data_store.recommendations if r.status != "pending")
+    applied = sum(r.impact for r in recommendations if r.status != "pending")
     total_identified = applied + potential_savings
     optimization_score = round(100 * applied / total_identified, 1) if total_identified else 100.0
-
     # Resource breakdown by provider
     provider_breakdown = {}
-    for resource in data_store.resources:
+    for resource in resources:
         if resource.provider not in provider_breakdown:
             provider_breakdown[resource.provider] = {"count": 0, "cost": 0, "utilization": 0}
         provider_breakdown[resource.provider]["count"] += 1
@@ -37,7 +35,6 @@ async def get_dashboard_overview(current_user: User = Depends(get_current_user))
         provider_breakdown[resource.provider]["utilization"] += resource.utilization
     for p in provider_breakdown.values():  # the running sum becomes the average
         p["utilization"] = round(p["utilization"] / p["count"], 1)
-    
     return {
         "total_monthly_cost": round(total_cost, 2),
         "total_resources": total_resources,
@@ -46,6 +43,5 @@ async def get_dashboard_overview(current_user: User = Depends(get_current_user))
         "potential_monthly_savings": round(potential_savings, 2),
         "optimization_score": optimization_score,
         "provider_breakdown": provider_breakdown,
-        "recent_alerts": len([a for a in data_store.alerts if a.resolved_at is None])
+        "recent_alerts": len([a for a in repo.list_alerts() if a.resolved_at is None])
     }
-
