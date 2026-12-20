@@ -1,0 +1,6 @@
+__pycache__
+test_*.py
+conftest.py
+loadtest.py
+data.json
+.pytest_cache

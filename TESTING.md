@@ -28,12 +28,12 @@ Last full run: 2026-12-05, Python 3.13, Node 22, Chromium (Playwright 1.63).
 | Keyboard, focus, reduced motion, zoom | Playwright | 5 | Pass |
 | Build and bundle size | Vite | 1 | 393 kB JS (136 kB gzip), 37 kB CSS |
 
-Backend total: 206 tests (23 of them are the original functional tests). Browser total: 87 tests.
+Backend total: 206 tests (23 of them are the original functional tests). Browser total: 88 tests (`npx playwright test --list`). Unit tests: 5 (`npm test`).
 
 ## How to run
 
 ```bash
-# Backend (from project/backend, with requirements.txt installed plus: pip install pytest httpx hypothesis bandit pip-audit)
+# Backend (from project/backend, with requirements.txt installed plus: pip install -r requirements-dev.txt)
 python -m pytest -q                      # all 206 tests, about 2 minutes
 bandit -q -r main.py -ll                 # static security scan
 pip-audit -r requirements.txt            # known vulnerabilities in dependencies
