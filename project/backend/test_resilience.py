@@ -11,12 +11,14 @@ import pytest
 from fastapi.testclient import TestClient
 
 import main
+from app import persistence
+from app.routers import auth as auth_router
 
 HERE = os.path.dirname(__file__)
 
 
 def test_a_failed_save_does_not_turn_a_successful_request_into_a_500(monkeypatch, tmp_path):
-    monkeypatch.setattr(main, "DATA_FILE", str(tmp_path / "missing-dir" / "data.json"))
+    monkeypatch.setattr(persistence, "DATA_FILE", str(tmp_path / "missing-dir" / "data.json"))
     c = TestClient(main.app, raise_server_exceptions=False)
     r = c.post("/api/auth/register", json={"email": f"disk-{time.time_ns()}@res.test", "name": "d", "password": "pw123456!"})
     assert r.status_code == 200, r.text
@@ -29,7 +31,7 @@ def test_a_failed_save_does_not_turn_a_successful_request_into_a_500(monkeypatch
 def test_any_broken_state_file_falls_back_to_sample_data(monkeypatch, tmp_path, content):
     f = tmp_path / "data.json"
     f.write_text(content)
-    monkeypatch.setattr(main, "DATA_FILE", str(f))
+    monkeypatch.setattr(persistence, "DATA_FILE", str(f))
     users_before = dict(main.data_store.users)
     main.load_state()  # must not raise
     assert main.data_store.users == users_before
@@ -46,7 +48,7 @@ def test_expired_tokens_are_cleaned_up_so_memory_cannot_grow_forever():
 
 
 def test_failed_login_bookkeeping_is_bounded(monkeypatch):
-    monkeypatch.setattr(main, "LOGIN_MAX_FAILURES", 5)
+    monkeypatch.setattr(auth_router, "LOGIN_MAX_FAILURES", 5)
     c = TestClient(main.app, raise_server_exceptions=False)
     main.failed_logins.clear()
     for i in range(300):
