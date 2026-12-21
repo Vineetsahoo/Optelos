@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import { Lens, LensState } from './ui/Lens';
 import { Wordmark } from './ui/Wordmark';
 import { login } from '../services/authService';
+import { session } from '../services/session';
+import { describeAuthError } from '../utils/authErrors';
 import { User } from '../types';
 import { useBackendStatus, statusText } from '../hooks/useBackendStatus';
 
@@ -15,6 +17,8 @@ export function LoginScreen({ onLogin, onBack }: { onLogin: (user: User) => void
   const [password, setPassword] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState('');
+  const [ended] = useState(() => session.peekEndReason() === 'expired'); // the server ended the last session
+  useEffect(() => { session.takeEndReason(); }, []); // show it once
   const backend = useBackendStatus();
   const [emailFocus, setEmailFocus] = useState(false);
   const poster = useRef<HTMLElement>(null);
@@ -43,7 +47,7 @@ export function LoginScreen({ onLogin, onBack }: { onLogin: (user: User) => void
     try {
       onLogin(await login(email, password));
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Login failed');
+      setError(describeAuthError(err));
     } finally {
       setIsLoading(false);
     }
@@ -95,6 +99,9 @@ export function LoginScreen({ onLogin, onBack }: { onLogin: (user: User) => void
 
             {(backend.state === 'waking' || backend.state === 'down' || (isLoading && backend.state !== 'up')) && (
               <p role="status" className="rounded-md bg-warn/15 px-3 py-2 text-sm text-warn">{statusText(backend)}</p>
+            )}
+            {ended && !error && (
+              <p role="status" className="rounded-md bg-warn/15 px-3 py-2 text-sm text-warn">Your session ended. Sign in again to continue.</p>
             )}
             {error && (
               <p role="alert" className="rounded-md bg-risk/15 px-3 py-2 text-sm text-risk">{error}</p>

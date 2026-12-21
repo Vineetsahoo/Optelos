@@ -53,6 +53,7 @@ Accounts created with **Register** are always **Viewer** (read only). An admin c
 | Setting | Where | Default |
 |---|---|---|
 | `VITE_API_BASE_URL` | Frontend env (see `project/.env.example`) | `http://localhost:8000/api` |
+| `VITE_AUTH_COOKIES` | Frontend env, build time: `1` signs in with the server's HttpOnly cookie instead of a token kept in the browser. Needs `AUTH_COOKIES=1` on the API and the frontend and API on the same site | off |
 | `CORS_ORIGINS` | Backend env, comma-separated | `http://localhost:3000,http://localhost:5173` |
 | `DATABASE_URL` | Backend env: SQLAlchemy URL; `postgres://` URLs are accepted | SQLite file `project/backend/optelos.db` |
 | `AUTH_COOKIES` | Backend env: `1` also signs in with a `__Host-session` cookie and enforces Origin plus `X-Optelos-Client` on cookie writes. The frontend does not use it yet | off |
