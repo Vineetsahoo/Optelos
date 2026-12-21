@@ -1,13 +1,28 @@
-from fastapi import HTTPException, Depends
+from fastapi import HTTPException, Depends, Request
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from typing import Optional
 from datetime import datetime, timedelta
-import hashlib, secrets
+import hashlib, os, secrets
 
 from app import repo
 from app.models import User
 
-security = HTTPBearer()
+security = HTTPBearer(auto_error=False)
+COOKIE_NAME = "__Host-session"  # the __Host- prefix makes browsers refuse it unless Secure, Path=/ and no Domain
+
+
+def cookies_enabled() -> bool:
+    """AUTH_COOKIES switch, read per request so it can be turned off without a code change"""
+    return os.getenv("AUTH_COOKIES", "").lower() in ("1", "true", "yes", "on")
+
+
+def set_session_cookie(response, token: str) -> None:
+    response.set_cookie(COOKIE_NAME, token, max_age=int(repo.SESSION_ABSOLUTE.total_seconds()), path="/",
+                        secure=True, httponly=True, samesite="lax")
+
+
+def clear_session_cookie(response) -> None:
+    response.delete_cookie(COOKIE_NAME, path="/", secure=True, httponly=True, samesite="lax")
 
 
 def _token_key(token: str) -> str:
@@ -26,9 +41,17 @@ def verify_token(token: str) -> Optional[User]:
     return repo.get_session_user(_token_key(token))
 
 
-async def get_current_user(credentials: Optional[HTTPAuthorizationCredentials] = Depends(security)):
+def request_token(request: Request, credentials: Optional[HTTPAuthorizationCredentials]) -> Optional[str]:
+    """The bearer token if sent, else the session cookie (only while AUTH_COOKIES is on)"""
+    if credentials:
+        return credentials.credentials
+    return request.cookies.get(COOKIE_NAME) if cookies_enabled() else None
+
+
+async def get_current_user(request: Request, credentials: Optional[HTTPAuthorizationCredentials] = Depends(security)):
     """Get current authenticated user"""
-    user = verify_token(credentials.credentials) if credentials else None
+    token = request_token(request, credentials)
+    user = verify_token(token) if token else None
     if not user:
         raise HTTPException(status_code=401, detail="Invalid authentication credentials")
     return user
