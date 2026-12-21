@@ -14,7 +14,7 @@ from app.fixtures import Sample
 from app.passwords import hash_password
 
 logger = logging.getLogger(__name__)
-_TABLES = [orm.WsTicketRow, orm.SessionRow, orm.ProviderConnectionRow, orm.AlertRow, orm.ExecutionRow, orm.RecommendationRow,
+_TABLES = [orm.LoginCounterRow, orm.WsTicketRow, orm.SessionRow, orm.ProviderConnectionRow, orm.AlertRow, orm.ExecutionRow, orm.RecommendationRow,
            orm.ResourceRow, orm.PlaybookRow, orm.UserRow]
 
 

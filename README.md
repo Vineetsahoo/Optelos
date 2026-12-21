@@ -57,6 +57,7 @@ Accounts created with **Register** are always **Viewer** (read only). An admin c
 | `DATABASE_URL` | Backend env: SQLAlchemy URL; `postgres://` URLs are accepted | SQLite file `project/backend/optelos.db` |
 | `AUTH_COOKIES` | Backend env: `1` also signs in with a `__Host-session` cookie and enforces Origin plus `X-Optelos-Client` on cookie writes. The frontend does not use it yet | off |
 | `PROXY_SECRET` | Backend env: a long random value. `X-Forwarded-For` is trusted for the sign-in throttle only when the request carries a matching `X-Proxy-Secret` | unset (socket address is used) |
+| `LOGIN_MAX_FAILURES`, `LOGIN_MAX_ACCOUNT`, `LOGIN_MAX_ADDRESS`, `REGISTER_MAX` | Backend env: failed sign-ins per minute for one address and account (5), per account (20), per address (30), and registrations per address (10). Counters are stored in the database | 5, 20, 30, 10 |
 | `EXECUTION_SECONDS` | Backend env: how long a demo execution "runs" | `5` |
 | `LOGIN_MAX_FAILURES` | Backend env: wrong passwords allowed per account and address per minute | `5` |
 | `MAX_BODY_BYTES` | Backend env: largest request body accepted | `1000000` |
