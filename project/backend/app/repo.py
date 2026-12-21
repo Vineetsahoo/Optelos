@@ -5,7 +5,7 @@ error, not a leak. Looking up another organization's id returns nothing, exactly
 
 Each call is its own transaction. Anything that must not happen twice (applying a recommendation,
 registering an email) is decided by one conditional UPDATE or a unique key, so it holds with several workers."""
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import List, Optional
 
 from sqlalchemy import delete, func, select, update
@@ -101,10 +101,17 @@ def save_user(user: User) -> None:
             name=user.name, role=user.role, is_active=user.is_active, last_login_at=user.last_login_at))
 
 
-def add_session(token_hash: str, user_id: str, expires_at: datetime) -> None:
+SESSION_IDLE = timedelta(minutes=30)      # no request for this long ends the session
+SESSION_ABSOLUTE = timedelta(hours=8)     # a session never lives longer than this, however active
+_TOUCH_EVERY = timedelta(seconds=60)      # last_seen_at is written at most this often, not on every request
+
+
+def add_session(token_hash: str, user_id: str, expires_at: Optional[datetime] = None) -> None:
+    now = datetime.now()
     with session_scope() as s:
-        s.execute(delete(orm.SessionRow).where(orm.SessionRow.expires_at < datetime.now()))  # expired tokens never pile up
-        s.add(orm.SessionRow(token_hash=token_hash, user_id=user_id, expires_at=expires_at))
+        s.execute(delete(orm.SessionRow).where(orm.SessionRow.expires_at < now))  # expired tokens never pile up
+        s.add(orm.SessionRow(token_hash=token_hash, user_id=user_id, created_at=now, last_seen_at=now,
+                             expires_at=expires_at or now + SESSION_ABSOLUTE))
 
 
 def get_session_user(token_hash: str) -> Optional[User]:
@@ -113,9 +120,12 @@ def get_session_user(token_hash: str) -> Optional[User]:
         sess = s.get(orm.SessionRow, token_hash)
         if not sess:
             return None
-        if datetime.now() > sess.expires_at:
+        now = datetime.now()
+        if now > sess.expires_at or now - sess.last_seen_at > SESSION_IDLE:
             s.delete(sess)
             return None
+        if now - sess.last_seen_at > _TOUCH_EVERY:
+            sess.last_seen_at = now
         row = s.get(orm.UserRow, sess.user_id)
         return _user(row) if row and row.is_active else None
 
@@ -123,6 +133,12 @@ def get_session_user(token_hash: str) -> Optional[User]:
 def delete_session(token_hash: str) -> None:
     with session_scope() as s:
         s.execute(delete(orm.SessionRow).where(orm.SessionRow.token_hash == token_hash))
+
+
+def delete_user_sessions(user_id: str) -> None:
+    """Sign a user out of every device"""
+    with session_scope() as s:
+        s.execute(delete(orm.SessionRow).where(orm.SessionRow.user_id == user_id))
 
 
 def set_session_expiry(token_hash: str, expires_at: datetime) -> None:

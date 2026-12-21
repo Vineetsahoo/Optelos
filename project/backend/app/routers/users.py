@@ -47,4 +47,6 @@ async def update_user(
     if "is_active" in changes and is_admin:
         target_user.is_active = changes["is_active"]
     repo.save_user(target_user)
+    if ("role" in changes and is_admin) or ("is_active" in changes and is_admin):
+        repo.delete_user_sessions(target_user.id)  # new rights or a lock-out take effect at once; they sign in again
     return target_user

@@ -50,6 +50,7 @@ def reset() -> None:
     with session_scope() as s:
         for t in _TABLES:
             s.execute(delete(t))
+        s.execute(delete(orm.Organization).where(orm.Organization.id != orm.DEFAULT_ORG))  # the demo org is created by the migration
     seed()
 
 

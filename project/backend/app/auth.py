@@ -17,7 +17,7 @@ def _token_key(token: str) -> str:
 def create_access_token(user: User) -> str:
     """Create an opaque random token; only its sha256 is stored, so nothing in the database can be used to sign in"""
     token = secrets.token_urlsafe(32)
-    repo.add_session(_token_key(token), user.id, datetime.now() + timedelta(hours=24))
+    repo.add_session(_token_key(token), user.id)
     return token
 
 
