@@ -2,7 +2,7 @@ from fastapi import APIRouter, HTTPException, Depends, Request, Response
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from typing import List, Optional, Dict
 from datetime import datetime
-import hmac, logging, os, uuid, time
+import hmac, logging, os, secrets, uuid, time
 from app.models import User, UserCreate, UserLogin, Token
 from app.auth import get_current_user, create_access_token, _token_key, request_token, cookies_enabled, set_session_cookie, clear_session_cookie
 from app.passwords import hash_password, verify_password
@@ -94,6 +94,14 @@ async def register(user_create: UserCreate):
 async def get_current_user_profile(current_user: User = Depends(get_current_user)):
     """Get current user profile"""
     return current_user
+
+@router.post("/api/auth/ws-ticket")
+async def ws_ticket(request: Request, current_user: User = Depends(get_current_user),
+                    credentials: Optional[HTTPAuthorizationCredentials] = Depends(HTTPBearer(auto_error=False))):
+    """A 30-second, single-use ticket for opening a WebSocket (the session token itself never goes in a URL)"""
+    ticket = secrets.token_urlsafe(32)
+    repo.add_ws_ticket(_token_key(ticket), _token_key(request_token(request, credentials)), current_user)
+    return {"ticket": ticket, "expires_in": repo.WS_TICKET_SECONDS}
 
 @router.post("/api/auth/logout-all")
 async def logout_all(response: Response, current_user: User = Depends(get_current_user)):
