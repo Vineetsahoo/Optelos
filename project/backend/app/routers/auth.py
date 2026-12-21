@@ -84,6 +84,12 @@ async def get_current_user_profile(current_user: User = Depends(get_current_user
     """Get current user profile"""
     return current_user
 
+@router.post("/api/auth/logout-all")
+async def logout_all(current_user: User = Depends(get_current_user)):
+    """Sign out of every device"""
+    repo.delete_user_sessions(current_user.id)
+    return {"message": "Signed out everywhere"}
+
 @router.post("/api/auth/logout")
 async def logout(credentials: Optional[HTTPAuthorizationCredentials] = Depends(HTTPBearer(auto_error=False))):
     """Logout user and revoke the token server-side"""
