@@ -1,11 +1,12 @@
+from fastapi.concurrency import run_in_threadpool
 from fastapi import APIRouter, HTTPException, Depends, Request, Response
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from typing import List, Optional, Dict
 from datetime import datetime
-import hmac, logging, os, secrets, uuid, time
+import hashlib, hmac, logging, os, secrets, threading, uuid
 from app.models import User, UserCreate, UserLogin, Token
 from app.auth import get_current_user, create_access_token, _token_key, request_token, cookies_enabled, set_session_cookie, clear_session_cookie
-from app.passwords import hash_password, verify_password
+from app.passwords import hash_password, needs_rehash, verify_password
 from app import repo
 from app.roles import get_role_permissions
 
@@ -13,22 +14,37 @@ logger = logging.getLogger(__name__)
 
 router = APIRouter()
 
-# Authentication endpoints
-LOGIN_MAX_FAILURES = int(os.getenv("LOGIN_MAX_FAILURES", "5"))
-
+# Authentication endpoints. Counters live in the database (repo.counter_*), so every server process shares them.
+LOGIN_MAX_FAILURES = int(os.getenv("LOGIN_MAX_FAILURES", "5"))    # per address and account
+LOGIN_MAX_ACCOUNT = int(os.getenv("LOGIN_MAX_ACCOUNT", "20"))     # per account, from any address
+LOGIN_MAX_ADDRESS = int(os.getenv("LOGIN_MAX_ADDRESS", "30"))     # per address, for any account
+REGISTER_MAX = int(os.getenv("REGISTER_MAX", "10"))               # registrations per address
 LOGIN_WINDOW_SECONDS = 60
-failed_logins: Dict[str, List[float]] = {}  # "ip|email" -> times of recent failures (in memory, per process)
 
 _DUMMY_HASH = hash_password("not-a-real-password")  # lets unknown emails cost the same time as known ones
+_HASHING = threading.BoundedSemaphore(2)  # at most two password hashes at once: each needs 32 MiB, and the free tier has 512 MB
 
-def _recent_failures(key: str) -> List[float]:
-    cutoff = time.monotonic() - LOGIN_WINDOW_SECONDS
-    recent = [t for t in failed_logins.get(key, []) if t > cutoff]
-    if recent:
-        failed_logins[key] = recent
-    else:
-        failed_logins.pop(key, None)
-    return recent
+
+def _key(*parts: str) -> str:
+    """Counter keys are hashed, so the table holds no email or address"""
+    return hashlib.sha256("|".join(parts).encode()).hexdigest()
+
+
+def _refuse_if_throttled(limits) -> None:
+    """limits: (key, maximum) pairs. 429 with Retry-After when any counter is at its maximum."""
+    for key, maximum in limits:
+        count, wait = repo.counter_state(key, LOGIN_WINDOW_SECONDS)
+        if count >= maximum:
+            raise HTTPException(status_code=429, detail="Too many attempts. Wait a minute and try again.", headers={"Retry-After": str(wait)})
+
+
+def _limited(fn, *args):
+    with _HASHING:  # waits in a worker thread, never on the event loop
+        return fn(*args)
+
+
+async def _hash_work(fn, *args):
+    return await run_in_threadpool(_limited, fn, *args)  # off the event loop, so a slow hash does not stall other requests
 
 def client_address(request: Request) -> str:
     """The caller's address. X-Forwarded-For is believed only when X-Proxy-Secret matches PROXY_SECRET (set on the
@@ -43,19 +59,19 @@ def client_address(request: Request) -> str:
 async def login(user_login: UserLogin, request: Request, response: Response):
     """Authenticate user and return token"""
     email = user_login.email.strip().lower()
-    key = f"{client_address(request)}|{email}"
-    if len(_recent_failures(key)) >= LOGIN_MAX_FAILURES:
-        raise HTTPException(status_code=429, detail="Too many failed sign-ins. Wait a minute and try again.", headers={"Retry-After": str(LOGIN_WINDOW_SECONDS)})
+    address = client_address(request)
+    pair, account, whole = _key("pair", address, email), _key("account", email), _key("address", address)
+    _refuse_if_throttled([(pair, LOGIN_MAX_FAILURES), (account, LOGIN_MAX_ACCOUNT), (whole, LOGIN_MAX_ADDRESS)])
     user = repo.get_user_by_email(email)
     stored_password = repo.get_password_hash(email) or _DUMMY_HASH
-    password_ok = verify_password(user_login.password, stored_password)
+    password_ok = await _hash_work(verify_password, user_login.password, stored_password)
     if not user or not password_ok:
-        if len(failed_logins) > 10_000:  # forget stale keys so random emails cannot grow this forever
-            for k in list(failed_logins):
-                _recent_failures(k)
-        failed_logins.setdefault(key, []).append(time.monotonic())
+        for k in (pair, account, whole):
+            repo.counter_hit(k, LOGIN_WINDOW_SECONDS)
         raise HTTPException(status_code=401, detail="Invalid email or password")
-    failed_logins.pop(key, None)
+    repo.counter_clear(pair)
+    if needs_rehash(stored_password):  # parameters were raised since this hash was made
+        repo.set_password_hash(email, await _hash_work(hash_password, user_login.password))
     if not user.is_active:
         raise HTTPException(status_code=401, detail="User account is disabled")
     # Update last login
@@ -68,11 +84,12 @@ async def login(user_login: UserLogin, request: Request, response: Response):
     return Token(access_token=access_token, user=user)
 
 @router.post("/api/auth/register", response_model=User)
-async def register(user_create: UserCreate):
+async def register(user_create: UserCreate, request: Request):
     """Register new user"""
+    if repo.counter_hit(_key("register", client_address(request)), LOGIN_WINDOW_SECONDS) > REGISTER_MAX:
+        raise HTTPException(status_code=429, detail="Too many attempts. Wait a minute and try again.", headers={"Retry-After": str(LOGIN_WINDOW_SECONDS)})
     email = user_create.email.strip().lower()
-    if repo.get_user_by_email(email):
-        raise HTTPException(status_code=400, detail="Email already registered")
+    password_hash = await _hash_work(hash_password, user_create.password)  # before the lookup, so a taken email costs the same time
     # Self-registration is always "viewer"; an admin can raise the role via PUT /api/users/{id}
     new_user = User(
         id=f"user-{uuid.uuid4().hex[:8]}",
@@ -83,11 +100,13 @@ async def register(user_create: UserCreate):
         created_at=datetime.now(),
         is_active=True
     )
-    # Store user and password
     try:
-        repo.add_user(new_user, hash_password(user_create.password))
-    except repo.EmailTaken:  # a simultaneous request won the race; the unique key decides
-        raise HTTPException(status_code=400, detail="Email already registered")
+        if repo.get_user_by_email(email):
+            raise repo.EmailTaken(email)
+        repo.add_user(new_user, password_hash)
+    except repo.EmailTaken:  # also when a simultaneous request won the race; the unique key decides
+        # shortcut: the 400 still tells a caller the address is taken; hiding that needs email confirmation
+        raise HTTPException(status_code=400, detail="This account could not be created")
     return new_user
 
 @router.get("/api/auth/me", response_model=User)

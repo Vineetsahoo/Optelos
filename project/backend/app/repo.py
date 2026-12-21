@@ -8,11 +8,13 @@ registering an email) is decided by one conditional UPDATE or a unique key, so i
 from datetime import datetime, timedelta
 from typing import List, Optional
 
-from sqlalchemy import delete, func, select, update
+from sqlalchemy import case, delete, func, select, update
+from sqlalchemy.dialects.postgresql import insert as pg_insert
+from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.exc import IntegrityError
 
 from app import orm
-from app.db import session_scope
+from app.db import engine, session_scope
 from app.models import AIRecommendation, Alert, AnsiblePlaybook, CloudResource, PlaybookExecution, User
 from app.roles import get_role_permissions
 
@@ -169,6 +171,11 @@ def delete_user_sessions(user_id: str) -> None:
         s.execute(delete(orm.SessionRow).where(orm.SessionRow.user_id == user_id))
 
 
+def set_password_hash(email: str, password_hash: str) -> None:
+    with session_scope() as s:
+        s.execute(update(orm.UserRow).where(orm.UserRow.email == email).values(password_hash=password_hash))
+
+
 def set_session_expiry(token_hash: str, expires_at: datetime) -> None:
     with session_scope() as s:
         s.execute(update(orm.SessionRow).where(orm.SessionRow.token_hash == token_hash).values(expires_at=expires_at))
@@ -177,6 +184,38 @@ def set_session_expiry(token_hash: str, expires_at: datetime) -> None:
 def count_sessions() -> int:
     with session_scope() as s:
         return s.scalar(select(func.count()).select_from(orm.SessionRow))
+
+
+# --- rate-limit counters ----------------------------------------------------------------------
+def counter_hit(key: str, window: int) -> int:
+    """Counts one attempt for the key and returns the count in the current window. One atomic upsert, so two server
+    processes cannot both read the same count and each add one. Also drops rows older than an hour."""
+    now = datetime.now()
+    cutoff = now - timedelta(seconds=window)
+    t = orm.LoginCounterRow
+    insert = pg_insert if engine.dialect.name == "postgresql" else sqlite_insert
+    stmt = insert(t).values(key=key, window_start=now, count=1)
+    stmt = stmt.on_conflict_do_update(index_elements=[t.key], set_={
+        "count": case((t.window_start < cutoff, 1), else_=t.count + 1),
+        "window_start": case((t.window_start < cutoff, now), else_=t.window_start)}).returning(t.count)
+    with session_scope() as s:
+        s.execute(delete(t).where(t.window_start < now - timedelta(hours=1)))
+        return s.execute(stmt).scalar_one()
+
+
+def counter_state(key: str, window: int):
+    """(count in the current window, seconds until it resets)"""
+    now = datetime.now()
+    with session_scope() as s:
+        row = s.get(orm.LoginCounterRow, key)
+        if not row or now - row.window_start > timedelta(seconds=window):
+            return 0, 0
+        return row.count, max(1, int(window - (now - row.window_start).total_seconds()) + 1)
+
+
+def counter_clear(key: str) -> None:
+    with session_scope() as s:
+        s.execute(delete(orm.LoginCounterRow).where(orm.LoginCounterRow.key == key))
 
 
 # --- resources --------------------------------------------------------------------------------

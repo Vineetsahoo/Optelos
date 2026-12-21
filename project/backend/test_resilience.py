@@ -31,15 +31,6 @@ def test_expired_sessions_are_cleaned_up_so_the_table_cannot_grow_forever():
         assert s.scalar(select(func.count()).select_from(orm.SessionRow).where(orm.SessionRow.expires_at < datetime.now())) == 0
 
 
-def test_failed_login_bookkeeping_is_bounded(monkeypatch):
-    monkeypatch.setattr(auth_router, "LOGIN_MAX_FAILURES", 5)
-    c = TestClient(main.app, raise_server_exceptions=False)
-    auth_router.failed_logins.clear()
-    for i in range(300):
-        c.post("/api/auth/login", json={"email": f"junk{i}@res.test", "password": "x" * 8})
-    assert len(auth_router.failed_logins) <= 10_000
-
-
 def _start(port, db_file):
     env = {**os.environ, "DATABASE_URL": "sqlite:///" + db_file, "EXECUTION_SECONDS": "0"}
     p = subprocess.Popen([sys.executable, "-m", "uvicorn", "main:app", "--port", str(port), "--log-level", "warning"], cwd=HERE, env=env,
