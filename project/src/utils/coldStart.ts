@@ -1,8 +1,14 @@
-/** True when the request never got an HTTP answer: what a sleeping free-tier server looks like to the browser. */
-export const noResponse = (e: unknown) => !(e as { response?: unknown })?.response;
+/**
+ * True when the server looks asleep: no HTTP answer at all (called directly), or a 502/503/504 from a proxy
+ * such as Vercel standing in front of a sleeping server. A 500 or 429 comes from the app itself and is not retried.
+ */
+export const serverWaking = (e: unknown) => {
+  const res = (e as { response?: { status?: number } })?.response;
+  return !res || [502, 503, 504].includes(res.status as number);
+};
 
 /**
- * Retries `fn` while the server is unreachable (cold start). Any real HTTP answer, including 401 and 500,
+ * Retries `fn` while the server is waking (cold start). Any other HTTP answer, including 401 and 500,
  * is returned or thrown at once. shortcut: fixed delay, no backoff; fine for a ~1 minute wake.
  */
 export async function retryWhileWaking<T>(fn: () => Promise<T>, attempts = 14, delayMs = 4000): Promise<T> {
@@ -10,7 +16,7 @@ export async function retryWhileWaking<T>(fn: () => Promise<T>, attempts = 14, d
     try {
       return await fn();
     } catch (e) {
-      if (i >= attempts || !noResponse(e)) throw e;
+      if (i >= attempts || !serverWaking(e)) throw e;
       await new Promise((r) => setTimeout(r, delayMs));
     }
   }

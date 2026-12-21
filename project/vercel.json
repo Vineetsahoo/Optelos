@@ -1,0 +1,6 @@
+{
+  "rewrites": [
+    { "source": "/api/:path*", "destination": "https://optelos-api.onrender.com/api/:path*" },
+    { "source": "/health", "destination": "https://optelos-api.onrender.com/health" }
+  ]
+}
