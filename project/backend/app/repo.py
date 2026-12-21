@@ -135,6 +135,34 @@ def delete_session(token_hash: str) -> None:
         s.execute(delete(orm.SessionRow).where(orm.SessionRow.token_hash == token_hash))
 
 
+WS_TICKET_SECONDS = 30
+
+
+def add_ws_ticket(ticket_hash: str, session_hash: str, user: User) -> None:
+    now = datetime.now()
+    with session_scope() as s:
+        s.execute(delete(orm.WsTicketRow).where(orm.WsTicketRow.expires_at < now))  # unused tickets never pile up
+        s.add(orm.WsTicketRow(ticket_hash=ticket_hash, session_hash=session_hash, user_id=user.id, org_id=user.org_id,
+                              expires_at=now + timedelta(seconds=WS_TICKET_SECONDS)))
+
+
+def consume_ws_ticket(ticket_hash: str):
+    """Deletes the ticket and returns (session_hash, user_id, org_id) in one statement, so two sockets cannot both
+    use it. An expired or unknown ticket returns None."""
+    with session_scope() as s:
+        row = s.execute(delete(orm.WsTicketRow).where(orm.WsTicketRow.ticket_hash == ticket_hash,
+                                                      orm.WsTicketRow.expires_at > datetime.now())
+                        .returning(orm.WsTicketRow.session_hash, orm.WsTicketRow.user_id, orm.WsTicketRow.org_id)).first()
+        return tuple(row) if row else None
+
+
+def session_alive(token_hash: str) -> bool:
+    """The session still exists and has not passed its absolute timeout"""
+    with session_scope() as s:
+        sess = s.get(orm.SessionRow, token_hash)
+        return bool(sess and datetime.now() <= sess.expires_at)
+
+
 def delete_user_sessions(user_id: str) -> None:
     """Sign a user out of every device"""
     with session_scope() as s:

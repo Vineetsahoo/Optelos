@@ -6,7 +6,7 @@ from sqlalchemy.exc import DataError
 from contextlib import asynccontextmanager
 import asyncio, logging, os, uuid
 
-from app.auth import cookies_enabled, COOKIE_NAME
+from app.auth import cookies_enabled, COOKIE_NAME, allowed_origins
 from app.seed import init_db
 from app.realtime import generate_periodic_alerts
 from app.routers import system, auth, resources, recommendations, executions, alerts, analytics, providers, playbooks, dashboard, users, ws
@@ -84,7 +84,7 @@ async def too_deeply_nested(request: Request, exc: RecursionError):
 
 
 # CORS middleware: comma-separated CORS_ORIGINS env var, defaulting to the local dev servers
-CORS_ORIGINS = [o.strip() for o in os.getenv("CORS_ORIGINS", "http://localhost:3000,http://localhost:5173").split(",") if o.strip()]
+CORS_ORIGINS = allowed_origins()
 app.add_middleware(
     CORSMiddleware,
     allow_origins=CORS_ORIGINS,

@@ -36,6 +36,11 @@ def create_access_token(user: User) -> str:
     return token
 
 
+def allowed_origins() -> list:
+    """Exact origins that may call the API or open a WebSocket (comma-separated CORS_ORIGINS)"""
+    return [o.strip() for o in os.getenv("CORS_ORIGINS", "http://localhost:3000,http://localhost:5173").split(",") if o.strip()]
+
+
 def verify_token(token: str) -> Optional[User]:
     """The user a live token belongs to, or None"""
     return repo.get_session_user(_token_key(token))

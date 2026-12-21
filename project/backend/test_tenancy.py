@@ -21,7 +21,7 @@ PASSWORD = "org-b-password-1"
 
 # Routes that need no organization. Anything else must appear in TENANT_ROUTES below.
 PUBLIC = {("GET", "/"), ("GET", "/health"), ("POST", "/api/auth/login"), ("POST", "/api/auth/register"),
-          ("POST", "/api/auth/logout"), ("POST", "/api/auth/logout-all"), ("GET", "/api/auth/me"),
+          ("POST", "/api/auth/logout"), ("POST", "/api/auth/logout-all"), ("POST", "/api/auth/ws-ticket"), ("GET", "/api/auth/me"),
           # fixed demo calculations with no stored data
           ("GET", "/api/analytics/cost-breakdown"), ("GET", "/api/analytics/cost-metrics"),
           ("GET", "/api/analytics/optimization-impact"), ("GET", "/api/analytics/savings-forecast")}

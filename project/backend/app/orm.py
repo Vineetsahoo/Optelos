@@ -48,6 +48,16 @@ class SessionRow(Base):
     last_seen_at: Mapped[datetime] = mapped_column(DateTime)  # idle timeout
 
 
+class WsTicketRow(Base):
+    """One-time tickets that open a WebSocket, so the session token never goes in a URL. Only the sha256 is stored."""
+    __tablename__ = "ws_tickets"
+    ticket_hash: Mapped[str] = mapped_column(String(64), primary_key=True)
+    session_hash: Mapped[str] = mapped_column(String(64))
+    user_id: Mapped[str] = mapped_column(String(64), ForeignKey("users.id", ondelete="CASCADE"))
+    org_id: Mapped[str] = mapped_column(String(64))
+    expires_at: Mapped[datetime] = mapped_column(DateTime, index=True)
+
+
 class ResourceRow(Base):
     __tablename__ = "resources"
     id: Mapped[str] = mapped_column(String(64), primary_key=True)
