@@ -14,12 +14,12 @@ router = APIRouter()
 @router.get("/api/playbooks", response_model=List[AnsiblePlaybook])
 async def get_playbooks(current_user: User = Depends(get_current_user)):
     """Get all Ansible playbooks"""
-    return repo.list_playbooks()
+    return repo.list_playbooks(current_user.org_id)
 
 @router.get("/api/playbooks/{playbook_id}", response_model=AnsiblePlaybook)
 async def get_playbook(playbook_id: str, current_user: User = Depends(get_current_user)):
     """Get specific playbook by ID"""
-    playbook = repo.get_playbook(playbook_id)
+    playbook = repo.get_playbook(current_user.org_id, playbook_id)
     if not playbook:
         raise HTTPException(status_code=404, detail="Playbook not found")
     return playbook
@@ -30,7 +30,7 @@ async def generate_playbook(
     current_user: User = Depends(require("approve_optimizations"))
 ):
     """Generate Ansible playbook for a recommendation"""
-    recommendation = repo.get_recommendation(recommendation_id)
+    recommendation = repo.get_recommendation(current_user.org_id, recommendation_id)
     if not recommendation:
         raise HTTPException(status_code=404, detail="Recommendation not found")
     # Mock playbook generation
@@ -64,5 +64,5 @@ async def generate_playbook(
         updated_at=datetime.now(),
         created_by=current_user.email
     )
-    repo.add_playbook(new_playbook)
+    repo.add_playbook(current_user.org_id, new_playbook)
     return {"message": "Playbook generated", "playbook_id": new_playbook.id, "content": playbook_content}

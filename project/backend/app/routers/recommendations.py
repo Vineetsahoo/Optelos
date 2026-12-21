@@ -19,7 +19,7 @@ async def get_recommendations(
     current_user: User = Depends(get_current_user)
 ):
     """Get AI recommendations with optional filtering"""
-    recommendations = repo.list_recommendations()
+    recommendations = repo.list_recommendations(current_user.org_id)
     if priority:
         recommendations = [r for r in recommendations if r.priority == priority]
     if category:
@@ -46,9 +46,9 @@ async def generate_recommendations(
         playbook_template="downsize-instance.yml",
         created_at=datetime.now()
     )
-    repo.add_recommendation(new_recommendation)
+    repo.add_recommendation(current_user.org_id, new_recommendation)
     # Broadcast new recommendation
-    await manager.broadcast({
+    await manager.broadcast(current_user.org_id, {
         "type": "new_recommendation",
         "recommendation": new_recommendation.model_dump(mode="json"),
         "timestamp": datetime.now().isoformat()
@@ -60,12 +60,12 @@ async def apply_recommendation(
     recommendation_id: str,
     current_user: User = Depends(require("execute_playbooks"))
 ):
-    recommendation = repo.get_recommendation(recommendation_id)
+    recommendation = repo.get_recommendation(current_user.org_id, recommendation_id)
     if not recommendation:
         raise HTTPException(status_code=404, detail="Recommendation not found")
     # One conditional UPDATE decides which of several simultaneous requests wins
-    if not repo.claim_recommendation(recommendation_id):
-        current = repo.get_recommendation(recommendation_id)
+    if not repo.claim_recommendation(current_user.org_id, recommendation_id):
+        current = repo.get_recommendation(current_user.org_id, recommendation_id)
         raise HTTPException(status_code=409, detail=f"Recommendation is already {current.status if current else 'applied'}")
     # Create execution record
     execution = PlaybookExecution(
@@ -77,9 +77,9 @@ async def apply_recommendation(
         triggered_by="user",
         approved_by=current_user.email
     )
-    repo.add_execution(execution)
+    repo.add_execution(current_user.org_id, execution)
     # Broadcast execution started
-    await manager.broadcast({
+    await manager.broadcast(current_user.org_id, {
         "type": "execution_started",
         "execution": execution.model_dump(mode="json"),
         "timestamp": datetime.now().isoformat()

@@ -172,7 +172,7 @@ def test_unhandled_error_is_logged_and_keeps_cors_headers(caplog):
 
 
 def test_passwords_are_salted_scrypt():
-    hashes = [repo.get_password_hash(u.email) for u in repo.list_users()]
+    hashes = [repo.get_password_hash(u.email) for u in repo.list_users("org-demo")]
     assert all(h.startswith("scrypt$") for h in hashes)
     assert hash_password("same") != hash_password("same")  # random salt
     assert verify_password("pw", hash_password("pw"))
@@ -222,8 +222,8 @@ def test_database_never_holds_provider_secrets_or_raw_tokens():
 
 def test_overview_matches_the_underlying_data_and_reports_provider_utilization():
     body = client.get("/api/dashboard/overview", headers=login()).json()
-    assert body["total_resources"] == len(repo.list_resources())
-    assert body["total_monthly_cost"] == round(sum(r.cost for r in repo.list_resources()), 2)
+    assert body["total_resources"] == len(repo.list_resources("org-demo"))
+    assert body["total_monthly_cost"] == round(sum(r.cost for r in repo.list_resources("org-demo")), 2)
     assert sum(p["count"] for p in body["provider_breakdown"].values()) == body["total_resources"]
     for p in body["provider_breakdown"].values():
         assert 0 <= p["utilization"] <= 100

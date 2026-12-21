@@ -23,8 +23,8 @@ async def connect_provider(
         raise HTTPException(status_code=400, detail="Unsupported provider")
     # Mock provider connection validation
     credentials.provider = provider
-    repo.connect_provider(provider, credentials.region, credentials.is_active)  # secrets are accepted here and never stored
-    await manager.broadcast({
+    repo.connect_provider(current_user.org_id, provider, credentials.region, credentials.is_active)  # secrets are accepted here and never stored
+    await manager.broadcast(current_user.org_id, {
         "type": "provider_connected",
         "provider": provider,
         "timestamp": datetime.now().isoformat()
@@ -37,8 +37,8 @@ async def disconnect_provider(
     current_user: User = Depends(require("manage_settings"))
 ):
     """Disconnect from a cloud provider"""
-    repo.disconnect_provider(provider)
-    await manager.broadcast({
+    repo.disconnect_provider(current_user.org_id, provider)
+    await manager.broadcast(current_user.org_id, {
         "type": "provider_disconnected",
         "provider": provider,
         "timestamp": datetime.now().isoformat()
@@ -48,6 +48,6 @@ async def disconnect_provider(
 @router.get("/api/providers")
 async def get_providers(current_user: User = Depends(get_current_user)):
     return {
-        "connected_providers": repo.connected_providers(),
+        "connected_providers": repo.connected_providers(current_user.org_id),
         "available_providers": PROVIDERS
     }

@@ -72,10 +72,10 @@ def test_every_domain_table_has_an_org_id():
 
 
 def test_start_up_seeding_is_idempotent():
-    before = len(repo.list_resources()), len(repo.list_users())
+    before = len(repo.list_resources("org-demo")), len(repo.list_users("org-demo"))
     init_db()
     init_db()
-    assert (len(repo.list_resources()), len(repo.list_users())) == before
+    assert (len(repo.list_resources("org-demo")), len(repo.list_users("org-demo"))) == before
 
 
 def test_reset_restores_the_demo_data():
@@ -83,7 +83,7 @@ def test_reset_restores_the_demo_data():
     reset()
     assert repo.get_user_by_email("tmp@reset.test") is None
     assert repo.get_user_by_email("admin@company.com") is not None
-    assert len(repo.list_recommendations()) == 3
+    assert len(repo.list_recommendations("org-demo")) == 3
 
 
 def test_email_is_unique_in_the_database():
@@ -99,4 +99,4 @@ def test_a_failed_write_rolls_back():
             s.add(orm.AlertRow(id="rollback-me", type="t", severity="low", title="t", message="m", created_at=__import__("datetime").datetime.now(), meta={}))
             s.flush()
             raise RuntimeError("boom")
-    assert repo.get_alert("rollback-me") is None
+    assert repo.get_alert("org-demo", "rollback-me") is None

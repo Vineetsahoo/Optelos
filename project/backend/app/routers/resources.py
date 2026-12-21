@@ -20,7 +20,7 @@ async def get_resources(
     current_user: User = Depends(get_current_user)
 ):
     """Get cloud resources with optional filtering"""
-    return repo.list_resources(provider if provider and provider != "all" else None, status or None)
+    return repo.list_resources(current_user.org_id, provider if provider and provider != "all" else None, status or None)
 
 @router.post("/api/resources/sync")
 async def sync_resources(
@@ -51,9 +51,9 @@ async def sync_resources(
             last_modified=datetime.now(),
             metadata={"instance_type": "t3.micro", "availability_zone": "us-west-2a"}
         )
-        repo.add_resource(new_resource)
+        repo.add_resource(current_user.org_id, new_resource)
     # Broadcast update to WebSocket clients
-    await manager.broadcast({
+    await manager.broadcast(current_user.org_id, {
         "type": "resource_sync_completed",
         "provider": provider or "all",
         "new_resources": added,

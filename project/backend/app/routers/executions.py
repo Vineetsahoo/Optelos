@@ -14,10 +14,10 @@ router = APIRouter()
 # The demo has no real runner: an execution is "completed" EXECUTION_SECONDS after it starts.
 EXECUTION_SECONDS = float(os.getenv("EXECUTION_SECONDS", "5"))
 
-def settle_executions() -> None:
+def settle_executions(org_id: str) -> None:
     now = datetime.now()
-    recs = repo.list_recommendations()
-    for e in repo.list_executions("running"):
+    recs = repo.list_recommendations(org_id)
+    for e in repo.list_executions(org_id, "running"):
         if e.status == "running" and e.started_at and (now - e.started_at).total_seconds() >= EXECUTION_SECONDS:
             e.status = "completed"
             e.completed_at = e.started_at + timedelta(seconds=EXECUTION_SECONDS)
@@ -25,7 +25,7 @@ def settle_executions() -> None:
             rec = next((r for r in recs
                         if r.playbook_template == e.playbook_id and r.resource_ids == e.resources_affected), None)
             e.actual_savings = rec.impact if rec else None
-            repo.save_execution(e)
+            repo.save_execution(org_id, e)
 
 @router.get("/api/executions", response_model=List[PlaybookExecution])
 async def get_executions(
@@ -33,8 +33,8 @@ async def get_executions(
     current_user: User = Depends(get_current_user)
 ):
     """Get playbook executions with optional status filtering"""
-    settle_executions()
-    executions = repo.list_executions(status or None)
+    settle_executions(current_user.org_id)
+    executions = repo.list_executions(current_user.org_id, status or None)
     return sorted(executions, key=lambda x: x.started_at or datetime.min, reverse=True)
 
 @router.get("/api/executions/{execution_id}")
@@ -43,8 +43,8 @@ async def get_execution(
     current_user: User = Depends(get_current_user)
 ):
     """Get specific execution by ID"""
-    settle_executions()
-    execution = repo.get_execution(execution_id)
+    settle_executions(current_user.org_id)
+    execution = repo.get_execution(current_user.org_id, execution_id)
     if not execution:
         raise HTTPException(status_code=404, detail="Execution not found")
     return execution
