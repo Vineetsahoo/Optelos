@@ -2,7 +2,7 @@ from fastapi import APIRouter, HTTPException, Depends, Request, Response
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from typing import List, Optional, Dict
 from datetime import datetime
-import logging, os, uuid, time
+import hmac, logging, os, uuid, time
 from app.models import User, UserCreate, UserLogin, Token
 from app.auth import get_current_user, create_access_token, _token_key, request_token, cookies_enabled, set_session_cookie, clear_session_cookie
 from app.passwords import hash_password, verify_password
@@ -30,11 +30,20 @@ def _recent_failures(key: str) -> List[float]:
         failed_logins.pop(key, None)
     return recent
 
+def client_address(request: Request) -> str:
+    """The caller's address. X-Forwarded-For is believed only when X-Proxy-Secret matches PROXY_SECRET (set on the
+    Vercel proxy and here), because anyone can send that header. The last entry is the one the proxy added."""
+    secret = os.getenv("PROXY_SECRET", "")
+    forwarded = request.headers.get("x-forwarded-for", "")
+    if secret and forwarded and hmac.compare_digest(request.headers.get("x-proxy-secret", "").encode(), secret.encode()):
+        return forwarded.split(",")[-1].strip()
+    return request.client.host if request.client else "?"
+
 @router.post("/api/auth/login", response_model=Token)
 async def login(user_login: UserLogin, request: Request, response: Response):
     """Authenticate user and return token"""
     email = user_login.email.strip().lower()
-    key = f"{request.client.host if request.client else '?'}|{email}"
+    key = f"{client_address(request)}|{email}"
     if len(_recent_failures(key)) >= LOGIN_MAX_FAILURES:
         raise HTTPException(status_code=429, detail="Too many failed sign-ins. Wait a minute and try again.", headers={"Retry-After": str(LOGIN_WINDOW_SECONDS)})
     user = repo.get_user_by_email(email)

@@ -7,6 +7,7 @@ export type BackendStatus =
   | { state: 'down' };
 
 // The API base ends in /api; the health check lives one level up.
+// Behind the Vercel proxy the base is "/api" and /health is proxied too, so the result is "/health" on the same site.
 const healthUrl = () => `${(import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000/api').replace(/\/api\/?$/, '')}/health`;
 
 const WAKING_AFTER_MS = 3500; // free hosting sleeps when idle; the first request can take about a minute
@@ -25,10 +26,12 @@ export function useBackendStatus(): BackendStatus {
     // While the server boots, Render can answer with a 502 that has no CORS headers, so the browser sees a
     // network error instead of a slow reply. Keep asking until it is up or the time budget is spent.
     const ping = (): Promise<Response> =>
-      fetch(healthUrl(), { signal: ctrl.signal, cache: 'no-store' }).catch((e) => {
-        if (ctrl.signal.aborted) throw e;
-        return new Promise<Response>((res) => setTimeout(res, RETRY_MS)).then(ping);
-      });
+      fetch(healthUrl(), { signal: ctrl.signal, cache: 'no-store' })
+        .then((r) => { if ([502, 503, 504].includes(r.status)) throw new Error('waking'); return r; }) // a proxy in front of a sleeping server
+        .catch((e) => {
+          if (ctrl.signal.aborted) throw e;
+          return new Promise<Response>((res) => setTimeout(res, RETRY_MS)).then(ping);
+        });
     ping()
       .then((r) => setStatus(r.ok ? { state: 'up', ms: Math.round(performance.now() - started) } : { state: 'down' }))
       .catch(() => { if (performance.now() - started >= GIVE_UP_MS) setStatus({ state: 'down' }); })
