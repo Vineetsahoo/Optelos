@@ -1,10 +1,10 @@
-from fastapi import APIRouter, HTTPException, Depends, Request
+from fastapi import APIRouter, HTTPException, Depends, Request, Response
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from typing import List, Optional, Dict
 from datetime import datetime
 import logging, os, uuid, time
 from app.models import User, UserCreate, UserLogin, Token
-from app.auth import get_current_user, create_access_token, _token_key
+from app.auth import get_current_user, create_access_token, _token_key, request_token, cookies_enabled, set_session_cookie, clear_session_cookie
 from app.passwords import hash_password, verify_password
 from app import repo
 from app.roles import get_role_permissions
@@ -31,7 +31,7 @@ def _recent_failures(key: str) -> List[float]:
     return recent
 
 @router.post("/api/auth/login", response_model=Token)
-async def login(user_login: UserLogin, request: Request):
+async def login(user_login: UserLogin, request: Request, response: Response):
     """Authenticate user and return token"""
     email = user_login.email.strip().lower()
     key = f"{request.client.host if request.client else '?'}|{email}"
@@ -54,6 +54,8 @@ async def login(user_login: UserLogin, request: Request):
     repo.save_user(user)
     # Create token
     access_token = create_access_token(user)
+    if cookies_enabled():
+        set_session_cookie(response, access_token)
     return Token(access_token=access_token, user=user)
 
 @router.post("/api/auth/register", response_model=User)
@@ -85,14 +87,17 @@ async def get_current_user_profile(current_user: User = Depends(get_current_user
     return current_user
 
 @router.post("/api/auth/logout-all")
-async def logout_all(current_user: User = Depends(get_current_user)):
+async def logout_all(response: Response, current_user: User = Depends(get_current_user)):
     """Sign out of every device"""
     repo.delete_user_sessions(current_user.id)
+    clear_session_cookie(response)
     return {"message": "Signed out everywhere"}
 
 @router.post("/api/auth/logout")
-async def logout(credentials: Optional[HTTPAuthorizationCredentials] = Depends(HTTPBearer(auto_error=False))):
+async def logout(request: Request, response: Response, credentials: Optional[HTTPAuthorizationCredentials] = Depends(HTTPBearer(auto_error=False))):
     """Logout user and revoke the token server-side"""
-    if credentials:
-        repo.delete_session(_token_key(credentials.credentials))
+    token = request_token(request, credentials)
+    if token:
+        repo.delete_session(_token_key(token))
+    clear_session_cookie(response)
     return {"message": "Logged out successfully"}

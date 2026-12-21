@@ -6,6 +6,7 @@ from sqlalchemy.exc import DataError
 from contextlib import asynccontextmanager
 import asyncio, logging, os, uuid
 
+from app.auth import cookies_enabled, COOKIE_NAME
 from app.seed import init_db
 from app.realtime import generate_periodic_alerts
 from app.routers import system, auth, resources, recommendations, executions, alerts, analytics, providers, playbooks, dashboard, users, ws
@@ -51,6 +52,21 @@ async def log_unhandled_errors(request: Request, call_next):
         response = JSONResponse(status_code=500, content={"detail": f"Internal server error (id {error_id}). See the backend log."})
     response.headers.update(SECURITY_HEADERS)
     return response
+
+SAFE_METHODS = {"GET", "HEAD", "OPTIONS"}
+CLIENT_HEADER = "x-optelos-client"
+
+@app.middleware("http")
+async def csrf_guard(request: Request, call_next):
+    """With AUTH_COOKIES on, a state-changing request that relies on the cookie (or signs in) must come from a listed
+    origin, matched exactly, and carry a custom header a plain cross-site form cannot set. Bearer-token requests
+    without the cookie are not exposed to CSRF and pass."""
+    if cookies_enabled() and request.method not in SAFE_METHODS:
+        signs_in = request.url.path in ("/api/auth/login", "/api/auth/register")
+        if signs_in or COOKIE_NAME in request.cookies:
+            if request.headers.get("origin") not in CORS_ORIGINS or CLIENT_HEADER not in request.headers:
+                return JSONResponse(status_code=403, content={"detail": "Cross-site request refused"})
+    return await call_next(request)
 
 @app.exception_handler(RequestValidationError)
 async def validation_failed(request: Request, exc: RequestValidationError):
