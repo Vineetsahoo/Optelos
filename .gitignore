@@ -20,6 +20,7 @@ venv/
 # Local development database (see DATABASE_URL, backend/app/db.py)
 optelos.db*
 e2e.db*
+e2e-cookies.db*
 project/backend/data.json
 project/backend/data.json.tmp
 

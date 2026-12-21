@@ -6,12 +6,14 @@ import { Landing } from './components/Landing';
 import { LoginScreen } from './components/Login';
 import gsap from 'gsap';
 import { getStoredUser } from './services/authService';
+import { session } from './services/session';
 import { User } from './types';
 
 function App() {
   const [activeSection, setActiveSection] = useState('dashboard');
   const [currentUser, setCurrentUser] = useState<User | null>(getStoredUser);
-  const [view, setView] = useState<'landing' | 'login'>('landing');
+  // After the server ended a session, land on sign-in (the Login screen reads and clears the reason itself)
+  const [view, setView] = useState<'landing' | 'login'>(() => (session.peekEndReason() ? 'login' : 'landing'));
   const curtain = useRef<HTMLDivElement>(null);
 
   // Ember curtain wipes between landing and sign-in

@@ -28,7 +28,7 @@ Last full run: 2026-12-05, Python 3.13, Node 22, Chromium (Playwright 1.63).
 | Keyboard, focus, reduced motion, zoom | Playwright | 5 | Pass |
 | Build and bundle size | Vite | 1 | 393 kB JS (136 kB gzip), 37 kB CSS |
 
-Backend total: 202 tests (23 of them are the original functional tests). Browser total: 88 tests (`npx playwright test --list`). Unit tests: 5 (`npm test`).
+Backend total: 202 tests (23 of them are the original functional tests). Browser total: 91 tests (`npx playwright test --list`) plus 4 in cookie-session mode (`npm run test:e2e:cookies`, its own ports 3001 and 8001). Unit tests: 22 (`npm test`).
 
 ## How to run
 

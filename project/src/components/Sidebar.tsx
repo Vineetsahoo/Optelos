@@ -1,6 +1,6 @@
 import React from 'react';
 import { User as UserType } from '../types';
-import { apiService } from '../services/apiService';
+import { signOut } from '../services/authService';
 import { Wordmark } from './ui/Wordmark';
 import { Icon, IconName, IconSprite } from './ui/Icon';
 import { useBackendStatus, statusText } from '../hooks/useBackendStatus';
@@ -23,19 +23,6 @@ const menuItems: { id: string; label: string; icon: IconName; group: number }[] 
   { id: 'settings', label: 'Settings', icon: 'settings', group: 3 },
 ];
 
-const signOut = async () => {
-  try {
-    await apiService.logout();
-  } catch (error) {
-    console.error('Logout error:', error);
-  } finally {
-    // Sign out locally even if the server call fails
-    localStorage.removeItem('auth_token');
-    localStorage.removeItem('current_user');
-    window.location.reload();
-  }
-};
-
 export const Sidebar: React.FC<SidebarProps> = ({ activeSection, onSectionChange, currentUser }) => {
   const backend = useBackendStatus();
   return (
@@ -44,7 +31,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ activeSection, onSectionChange
   <div className="flex flex-col md:sticky md:top-0 md:h-dvh">
     <div className="flex items-center justify-between px-5 py-4 md:py-6">
       <div className="text-ember"><Wordmark className="h-6" /></div>
-      <button onClick={signOut} className="btn text-muted hover:text-fg md:hidden" aria-label="Sign out">
+      <button onClick={() => signOut()} className="btn text-muted hover:text-fg md:hidden" aria-label="Sign out">
         <Icon name="out" className="h-5 w-5" />
       </button>
     </div>
@@ -86,9 +73,12 @@ export const Sidebar: React.FC<SidebarProps> = ({ activeSection, onSectionChange
           <span aria-hidden="true" className={`mt-1 h-1.5 w-1.5 shrink-0 rounded-full ${backend.state === 'up' ? 'bg-mint' : backend.state === 'down' ? 'bg-risk' : 'bg-warn'}`} />
           {statusText(backend)}
         </p>
-        <button onClick={signOut} className="btn -ml-3 text-muted hover:bg-raised hover:text-fg">
+        <button onClick={() => signOut()} className="btn -ml-3 text-muted hover:bg-raised hover:text-fg">
           <Icon name="out" className="h-5 w-5" />
           Sign out
+        </button>
+        <button onClick={() => signOut(true)} className="btn -ml-3 text-[13px] text-muted hover:bg-raised hover:text-fg">
+          Sign out on all devices
         </button>
       </div>
     )}

@@ -1,4 +1,5 @@
 import axios, { AxiosInstance, AxiosRequestConfig } from 'axios';
+import { COOKIE_MODE, session } from './session';
 
 // Shape of AIRecommendation as returned by backend/main.py
 export interface BackendRecommendation {
@@ -25,8 +26,10 @@ export class ApiService {
     this.api = axios.create({
       baseURL: baseUrl,
       timeout: 30000,
+      withCredentials: COOKIE_MODE, // send the session cookie
       headers: {
         'Content-Type': 'application/json',
+        'X-Optelos-Client': 'web', // the server wants this on cookie writes; a cross-site form cannot set it
       },
     });
 
@@ -37,7 +40,7 @@ export class ApiService {
     // Request interceptor to add auth token
     this.api.interceptors.request.use(
       (config) => {
-        const token = localStorage.getItem('auth_token');
+        const token = session.token();
         if (token) {
           config.headers.Authorization = `Bearer ${token}`;
         }
@@ -58,10 +61,9 @@ export class ApiService {
         
         // A failed login is a wrong password, not an expired session: let the login form show it
         if (error.response?.status === 401 && !error.config?.url?.includes('/auth/login')) {
-          // Token expired or invalid
-          localStorage.removeItem('auth_token');
-          localStorage.removeItem('current_user');
-          window.location.href = '/login';
+          // Idle or absolute timeout, or signed out elsewhere: go back to sign-in and say why
+          session.end('expired');
+          window.location.href = '/';
         }
         
         return Promise.reject(error);
@@ -212,6 +214,10 @@ export class ApiService {
 
   async logout() {
     return this.post('/auth/logout');
+  }
+
+  async logoutAll() {
+    return this.post('/auth/logout-all');
   }
 }
 

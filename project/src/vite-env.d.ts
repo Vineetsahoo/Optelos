@@ -3,6 +3,7 @@
 interface ImportMetaEnv {
   readonly VITE_API_BASE_URL: string
   readonly VITE_WEBSOCKET_URL: string
+  readonly VITE_AUTH_COOKIES?: string
   readonly VITE_API_TIMEOUT: string
   readonly VITE_API_RETRY_ATTEMPTS: string
   readonly VITE_SESSION_TIMEOUT: string
