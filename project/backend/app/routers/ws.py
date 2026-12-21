@@ -13,10 +13,11 @@ router = APIRouter()
 @router.websocket("/ws")
 async def websocket_endpoint(websocket: WebSocket, token: Optional[str] = None):
     # Browsers cannot set headers on a WebSocket, so the token comes as ?token=
-    if not token or not verify_token(token):
+    user = verify_token(token) if token else None
+    if not user:
         await websocket.close(code=1008)
         return
-    await manager.connect(websocket)
+    await manager.connect(websocket, user.org_id)
     try:
         # Send initial connection confirmation
         await websocket.send_text(json.dumps({

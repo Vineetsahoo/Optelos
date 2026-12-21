@@ -1,5 +1,8 @@
 """All reads and writes go through here. Functions take and return the API models, so routers never see SQL.
 
+Every function that touches organization data takes org_id as its first argument, with no default: forgetting it is an
+error, not a leak. Looking up another organization's id returns nothing, exactly as a missing id does.
+
 Each call is its own transaction. Anything that must not happen twice (applying a recommendation,
 registering an email) is decided by one conditional UPDATE or a unique key, so it holds with several workers."""
 from datetime import datetime
@@ -19,7 +22,7 @@ class EmailTaken(Exception):
 
 
 def _user(row: orm.UserRow) -> User:
-    return User(id=row.id, email=row.email, name=row.name, role=row.role, permissions=get_role_permissions(row.role),
+    return User(org_id=row.org_id, id=row.id, email=row.email, name=row.name, role=row.role, permissions=get_role_permissions(row.role),
                 created_at=row.created_at, last_login_at=row.last_login_at, is_active=row.is_active)
 
 
@@ -35,9 +38,25 @@ def _alert(r): return Alert(**_fields(Alert, r, {"metadata": "meta"}))
 def _playbook(r): return AnsiblePlaybook(**_fields(AnsiblePlaybook, r))
 
 
-def _to_row(row_cls, model, rename=None):
+def _to_row(row_cls, model, rename, org_id: str):
     rename = rename or {}
-    return row_cls(**{rename.get(k, k): v for k, v in model.model_dump().items()})
+    return row_cls(org_id=org_id, **{rename.get(k, k): v for k, v in model.model_dump().items()})
+
+
+def _get(s, row_cls, org_id: str, row_id: str):
+    """A row by id, only if it belongs to the organization; another organization's id looks like a missing one"""
+    return s.scalar(select(row_cls).where(row_cls.id == row_id, row_cls.org_id == org_id))
+
+
+# --- organizations ----------------------------------------------------------------------------
+def create_org(org_id: str, name: str) -> None:
+    with session_scope() as s:
+        s.add(orm.Organization(id=org_id, name=name, created_at=datetime.now()))
+
+
+def list_org_ids() -> List[str]:
+    with session_scope() as s:
+        return list(s.scalars(select(orm.Organization.id).order_by(orm.Organization.created_at, orm.Organization.id)))
 
 
 # --- users and sessions -----------------------------------------------------------------------
@@ -49,9 +68,9 @@ def get_user_by_email(email: str) -> Optional[User]:
         return _user(row) if row else None
 
 
-def get_user_by_id(user_id: str) -> Optional[User]:
+def get_user_by_id(org_id: str, user_id: str) -> Optional[User]:
     with session_scope() as s:
-        row = s.get(orm.UserRow, user_id)
+        row = s.scalar(select(orm.UserRow).where(orm.UserRow.id == user_id, orm.UserRow.org_id == org_id))
         return _user(row) if row else None
 
 
@@ -62,15 +81,15 @@ def get_password_hash(email: str) -> Optional[str]:
         return s.scalar(select(orm.UserRow.password_hash).where(orm.UserRow.email == email))
 
 
-def list_users() -> List[User]:
+def list_users(org_id: str) -> List[User]:
     with session_scope() as s:
-        return [_user(r) for r in s.scalars(select(orm.UserRow).order_by(orm.UserRow.created_at, orm.UserRow.id))]
+        return [_user(r) for r in s.scalars(select(orm.UserRow).where(orm.UserRow.org_id == org_id).order_by(orm.UserRow.created_at, orm.UserRow.id))]
 
 
 def add_user(user: User, password_hash: str) -> None:
     try:
         with session_scope() as s:
-            s.add(orm.UserRow(id=user.id, email=user.email, name=user.name, role=user.role, password_hash=password_hash,
+            s.add(orm.UserRow(id=user.id, org_id=user.org_id or orm.DEFAULT_ORG, email=user.email, name=user.name, role=user.role, password_hash=password_hash,
                               is_active=user.is_active, created_at=user.created_at, last_login_at=user.last_login_at))
     except IntegrityError as e:
         raise EmailTaken(user.email) from e
@@ -78,7 +97,7 @@ def add_user(user: User, password_hash: str) -> None:
 
 def save_user(user: User) -> None:
     with session_scope() as s:
-        s.execute(update(orm.UserRow).where(orm.UserRow.id == user.id).values(
+        s.execute(update(orm.UserRow).where(orm.UserRow.id == user.id, orm.UserRow.org_id == user.org_id).values(
             name=user.name, role=user.role, is_active=user.is_active, last_login_at=user.last_login_at))
 
 
@@ -117,8 +136,8 @@ def count_sessions() -> int:
 
 
 # --- resources --------------------------------------------------------------------------------
-def list_resources(provider: Optional[str] = None, status: Optional[str] = None) -> List[CloudResource]:
-    q = select(orm.ResourceRow).order_by(orm.ResourceRow.created_at, orm.ResourceRow.id)
+def list_resources(org_id: str, provider: Optional[str] = None, status: Optional[str] = None) -> List[CloudResource]:
+    q = select(orm.ResourceRow).where(orm.ResourceRow.org_id == org_id).order_by(orm.ResourceRow.created_at, orm.ResourceRow.id)
     if provider:
         q = q.where(orm.ResourceRow.provider == provider)
     if status:
@@ -127,119 +146,122 @@ def list_resources(provider: Optional[str] = None, status: Optional[str] = None)
         return [_resource(r) for r in s.scalars(q)]
 
 
-def add_resource(r: CloudResource) -> None:
+def add_resource(org_id: str, r: CloudResource) -> None:
     with session_scope() as s:
-        s.add(_to_row(orm.ResourceRow, r, {"metadata": "meta"}))
+        s.add(_to_row(orm.ResourceRow, r, {"metadata": "meta"}, org_id))
 
 
 # --- recommendations --------------------------------------------------------------------------
-def list_recommendations() -> List[AIRecommendation]:
+def list_recommendations(org_id: str) -> List[AIRecommendation]:
     with session_scope() as s:
-        return [_rec(r) for r in s.scalars(select(orm.RecommendationRow).order_by(orm.RecommendationRow.created_at.desc(), orm.RecommendationRow.id))]
+        return [_rec(r) for r in s.scalars(select(orm.RecommendationRow).where(orm.RecommendationRow.org_id == org_id).order_by(orm.RecommendationRow.created_at.desc(), orm.RecommendationRow.id))]
 
 
-def get_recommendation(rec_id: str) -> Optional[AIRecommendation]:
+def get_recommendation(org_id: str, rec_id: str) -> Optional[AIRecommendation]:
     with session_scope() as s:
-        row = s.get(orm.RecommendationRow, rec_id)
+        row = _get(s, orm.RecommendationRow, org_id, rec_id)
         return _rec(row) if row else None
 
 
-def add_recommendation(r: AIRecommendation) -> None:
+def add_recommendation(org_id: str, r: AIRecommendation) -> None:
     with session_scope() as s:
-        s.add(_to_row(orm.RecommendationRow, r))
+        s.add(_to_row(orm.RecommendationRow, r, None, org_id))
 
 
-def claim_recommendation(rec_id: str) -> bool:
+def claim_recommendation(org_id: str, rec_id: str) -> bool:
     """pending -> applied in one statement; of several simultaneous callers exactly one gets True"""
     with session_scope() as s:
         res = s.execute(update(orm.RecommendationRow)
-                        .where(orm.RecommendationRow.id == rec_id, orm.RecommendationRow.status == "pending")
+                        .where(orm.RecommendationRow.id == rec_id, orm.RecommendationRow.org_id == org_id,
+                                orm.RecommendationRow.status == "pending")
                         .values(status="applied"))
         return res.rowcount == 1
 
 
 # --- executions -------------------------------------------------------------------------------
-def list_executions(status: Optional[str] = None) -> List[PlaybookExecution]:
-    q = select(orm.ExecutionRow)
+def list_executions(org_id: str, status: Optional[str] = None) -> List[PlaybookExecution]:
+    q = select(orm.ExecutionRow).where(orm.ExecutionRow.org_id == org_id)
     if status:
         q = q.where(orm.ExecutionRow.status == status)
     with session_scope() as s:
         return [_exec(r) for r in s.scalars(q)]
 
 
-def get_execution(exec_id: str) -> Optional[PlaybookExecution]:
+def get_execution(org_id: str, exec_id: str) -> Optional[PlaybookExecution]:
     with session_scope() as s:
-        row = s.get(orm.ExecutionRow, exec_id)
+        row = _get(s, orm.ExecutionRow, org_id, exec_id)
         return _exec(row) if row else None
 
 
-def add_execution(e: PlaybookExecution) -> None:
+def add_execution(org_id: str, e: PlaybookExecution) -> None:
     with session_scope() as s:
-        s.add(_to_row(orm.ExecutionRow, e))
+        s.add(_to_row(orm.ExecutionRow, e, None, org_id))
 
 
-def save_execution(e: PlaybookExecution) -> None:
+def save_execution(org_id: str, e: PlaybookExecution) -> None:
     with session_scope() as s:
-        s.execute(update(orm.ExecutionRow).where(orm.ExecutionRow.id == e.id).values(
+        s.execute(update(orm.ExecutionRow).where(orm.ExecutionRow.id == e.id, orm.ExecutionRow.org_id == org_id).values(
             status=e.status, completed_at=e.completed_at, duration=e.duration, actual_savings=e.actual_savings, error=e.error))
 
 
 # --- alerts -----------------------------------------------------------------------------------
-def list_alerts() -> List[Alert]:
+def list_alerts(org_id: str) -> List[Alert]:
     with session_scope() as s:
-        return [_alert(r) for r in s.scalars(select(orm.AlertRow).order_by(orm.AlertRow.created_at, orm.AlertRow.id))]
+        return [_alert(r) for r in s.scalars(select(orm.AlertRow).where(orm.AlertRow.org_id == org_id).order_by(orm.AlertRow.created_at, orm.AlertRow.id))]
 
 
-def get_alert(alert_id: str) -> Optional[Alert]:
+def get_alert(org_id: str, alert_id: str) -> Optional[Alert]:
     with session_scope() as s:
-        row = s.get(orm.AlertRow, alert_id)
+        row = _get(s, orm.AlertRow, org_id, alert_id)
         return _alert(row) if row else None
 
 
-def add_alert(a: Alert) -> None:
+def add_alert(org_id: str, a: Alert) -> None:
     with session_scope() as s:
-        s.add(_to_row(orm.AlertRow, a, {"metadata": "meta"}))
+        s.add(_to_row(orm.AlertRow, a, {"metadata": "meta"}, org_id))
 
 
-def save_alert(a: Alert) -> None:
+def save_alert(org_id: str, a: Alert) -> None:
     with session_scope() as s:
-        s.execute(update(orm.AlertRow).where(orm.AlertRow.id == a.id).values(
+        s.execute(update(orm.AlertRow).where(orm.AlertRow.id == a.id, orm.AlertRow.org_id == org_id).values(
             acknowledged_at=a.acknowledged_at, resolved_at=a.resolved_at))
 
 
 # --- playbooks --------------------------------------------------------------------------------
-def list_playbooks() -> List[AnsiblePlaybook]:
+def list_playbooks(org_id: str) -> List[AnsiblePlaybook]:
     with session_scope() as s:
-        return [_playbook(r) for r in s.scalars(select(orm.PlaybookRow).order_by(orm.PlaybookRow.created_at, orm.PlaybookRow.id))]
+        return [_playbook(r) for r in s.scalars(select(orm.PlaybookRow).where(orm.PlaybookRow.org_id == org_id).order_by(orm.PlaybookRow.created_at, orm.PlaybookRow.id))]
 
 
-def get_playbook(pb_id: str) -> Optional[AnsiblePlaybook]:
+def get_playbook(org_id: str, pb_id: str) -> Optional[AnsiblePlaybook]:
     with session_scope() as s:
-        row = s.get(orm.PlaybookRow, pb_id)
+        row = _get(s, orm.PlaybookRow, org_id, pb_id)
         return _playbook(row) if row else None
 
 
-def add_playbook(p: AnsiblePlaybook) -> None:
+def add_playbook(org_id: str, p: AnsiblePlaybook) -> None:
     with session_scope() as s:
-        s.add(_to_row(orm.PlaybookRow, p))
+        s.add(_to_row(orm.PlaybookRow, p, None, org_id))
 
 
 # --- provider connections ---------------------------------------------------------------------
-def connected_providers() -> List[str]:
+def connected_providers(org_id: str) -> List[str]:
     with session_scope() as s:
-        return list(s.scalars(select(orm.ProviderConnectionRow.provider).order_by(orm.ProviderConnectionRow.connected_at)))
+        return list(s.scalars(select(orm.ProviderConnectionRow.provider)
+                              .where(orm.ProviderConnectionRow.org_id == org_id).order_by(orm.ProviderConnectionRow.connected_at)))
 
 
-def connect_provider(provider: str, region: str, is_active: bool) -> None:
+def connect_provider(org_id: str, provider: str, region: str, is_active: bool) -> None:
     with session_scope() as s:
-        row = s.get(orm.ProviderConnectionRow, (orm.DEFAULT_ORG, provider))
+        row = s.get(orm.ProviderConnectionRow, (org_id, provider))
         if row:
             row.region, row.is_active, row.connected_at = region, is_active, datetime.now()
         else:
-            s.add(orm.ProviderConnectionRow(org_id=orm.DEFAULT_ORG, provider=provider, region=region,
+            s.add(orm.ProviderConnectionRow(org_id=org_id, provider=provider, region=region,
                                             is_active=is_active, connected_at=datetime.now()))
 
 
-def disconnect_provider(provider: str) -> None:
+def disconnect_provider(org_id: str, provider: str) -> None:
     with session_scope() as s:
-        s.execute(delete(orm.ProviderConnectionRow).where(orm.ProviderConnectionRow.provider == provider))
+        s.execute(delete(orm.ProviderConnectionRow).where(orm.ProviderConnectionRow.org_id == org_id,
+                                                          orm.ProviderConnectionRow.provider == provider))

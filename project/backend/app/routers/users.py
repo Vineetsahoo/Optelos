@@ -16,7 +16,7 @@ async def get_users(current_user: User = Depends(get_current_user)):
     """Get all users (admin only)"""
     if current_user.role != "admin":
         raise HTTPException(status_code=403, detail="Admin access required")
-    return repo.list_users()
+    return repo.list_users(current_user.org_id)
 
 @router.put("/api/users/{user_id}", response_model=User)
 async def update_user(
@@ -28,7 +28,7 @@ async def update_user(
     if current_user.role != "admin" and current_user.id != user_id:
         raise HTTPException(status_code=403, detail="Insufficient permissions")
     # Find user by ID
-    target_user = repo.get_user_by_id(user_id)
+    target_user = repo.get_user_by_id(current_user.org_id, user_id)
     if not target_user:
         raise HTTPException(status_code=404, detail="User not found")
     changes = updates.model_dump(exclude_unset=True)

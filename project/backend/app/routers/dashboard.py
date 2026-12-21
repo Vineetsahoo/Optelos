@@ -13,12 +13,12 @@ router = APIRouter()
 @router.get("/api/dashboard/overview")
 async def get_dashboard_overview(current_user: User = Depends(get_current_user)):
     """Get dashboard overview data"""
-    settle_executions()
-    resources, recommendations = repo.list_resources(), repo.list_recommendations()
+    settle_executions(current_user.org_id)
+    resources, recommendations = repo.list_resources(current_user.org_id), repo.list_recommendations(current_user.org_id)
     total_cost = sum(r.cost for r in resources)
     total_resources = len(resources)
     pending_recommendations = len([r for r in recommendations if r.status == "pending"])
-    running_executions = len(repo.list_executions("running"))
+    running_executions = len(repo.list_executions(current_user.org_id, "running"))
     # Calculate potential savings
     potential_savings = sum(r.impact for r in recommendations if r.status == "pending")
     # Share of identified monthly savings that has been applied (100 when there is nothing to apply)
@@ -43,5 +43,5 @@ async def get_dashboard_overview(current_user: User = Depends(get_current_user))
         "potential_monthly_savings": round(potential_savings, 2),
         "optimization_score": optimization_score,
         "provider_breakdown": provider_breakdown,
-        "recent_alerts": len([a for a in repo.list_alerts() if a.resolved_at is None])
+        "recent_alerts": len([a for a in repo.list_alerts(current_user.org_id) if a.resolved_at is None])
     }

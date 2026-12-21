@@ -91,7 +91,8 @@ class User(BaseModel):
     created_at: datetime
     last_login_at: Optional[datetime] = None
     is_active: bool = True
-    
+    org_id: Optional[str] = Field(default=None, exclude=True)  # which organization the user belongs to; never sent to clients
+
 
 class UserCreate(BaseModel):
     email: str = Field(..., min_length=3, max_length=254)
