@@ -168,8 +168,8 @@ def test_broadcasts_reach_only_the_organization_they_belong_to():
 
 def test_websocket_of_org_b_does_not_receive_org_a_events(orgs):
     a, b, _ = orgs
-    token_b = b["Authorization"].split()[1]
-    with client.websocket_connect(f"/ws?token={token_b}") as ws:
+    from conftest import open_socket
+    with open_socket(client, b) as ws:
         assert ws.receive_json()["type"] == "connection_established"
         assert client.post("/api/resources/sync", headers=a).status_code == 200  # an event for org A
         ws.send_json({"type": "heartbeat"})

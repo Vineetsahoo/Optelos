@@ -68,10 +68,9 @@ def test_a_missing_or_foreign_origin_is_refused_and_the_ticket_survives(headers)
         assert ws.receive_json()["type"] == "connection_established"
 
 
-def test_the_old_token_in_the_url_still_works_for_now():
+def test_a_session_token_in_the_url_is_refused():
     token = login()["Authorization"].split()[1]
-    with client.websocket_connect(f"/ws?token={token}") as ws:
-        assert ws.receive_json()["type"] == "connection_established"
+    refused(f"/ws?token={token}", GOOD)
 
 
 def test_a_revoked_session_loses_its_socket(monkeypatch):
@@ -84,6 +83,19 @@ def test_a_revoked_session_loses_its_socket(monkeypatch):
         with pytest.raises(WebSocketDisconnect):
             for _ in range(20):
                 ws.receive_json()
+
+
+def test_a_chatty_client_still_loses_its_socket_when_the_session_ends(monkeypatch):
+    monkeypatch.setattr(ws_router, "RECHECK_SECONDS", 0.3)
+    h = login()
+    with client.websocket_connect(f"/ws?ticket={ticket(h)}", headers=GOOD) as ws:
+        assert ws.receive_json()["type"] == "connection_established"
+        client.post("/api/auth/logout", headers=h)
+        with pytest.raises(WebSocketDisconnect):
+            for _ in range(40):  # a heartbeat every 0.1 s never lets the receive time out
+                ws.send_json({"type": "heartbeat"})
+                ws.receive_json()
+                time.sleep(0.1)
 
 
 def test_a_user_may_hold_only_a_few_sockets(monkeypatch):

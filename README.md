@@ -138,7 +138,7 @@ The backend serves interactive API docs at **http://localhost:8000/docs**. The m
 | Playbooks | `POST /api/playbooks/generate?recommendation_id=...` |
 | Alerts | `GET /api/alerts`, `POST /api/alerts/{id}/acknowledge`, `/resolve` |
 | Providers | `GET /api/providers`, `POST /api/providers/{name}/connect`, `DELETE /api/providers/{name}/disconnect` |
-| Live updates | WebSocket at `ws://localhost:8000/ws?token=<access token>` |
+| Live updates | `POST /api/auth/ws-ticket` returns a 30-second, single-use ticket; open `ws://localhost:8000/ws?ticket=<ticket>` from an allowed origin |
 
 Every endpoint except login and register needs an `Authorization: Bearer <token>` header.
 

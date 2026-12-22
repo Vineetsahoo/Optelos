@@ -170,3 +170,19 @@ def test_the_sixth_failure_is_refused_whichever_process_receives_it(tmp_path):
     finally:
         a.send_signal(signal.SIGTERM); b.send_signal(signal.SIGTERM)
         a.wait(10); b.wait(10)
+
+
+def test_a_simultaneous_burst_cannot_get_past_the_failure_limit():
+    from concurrent.futures import ThreadPoolExecutor
+    email = fresh_email()
+    with ThreadPoolExecutor(max_workers=12) as pool:
+        codes = list(pool.map(lambda _: bad_login(email).status_code, range(12)))
+    assert codes.count(401) <= 5, codes  # the limit is 5; the rest must be refused before any hashing
+    assert codes.count(429) >= 7, codes
+
+
+def test_good_logins_do_not_use_up_the_account_or_address_limits():
+    email = "analyst@company.com"
+    for _ in range(auth_router.LOGIN_MAX_FAILURES + 3):
+        r = client.post("/api/auth/login", json={"email": email, "password": "password123"}, headers=addr("10.9.9.9"))
+        assert r.status_code == 200, r.text

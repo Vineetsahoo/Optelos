@@ -30,11 +30,13 @@ def _key(*parts: str) -> str:
     return hashlib.sha256("|".join(parts).encode()).hexdigest()
 
 
-def _refuse_if_throttled(limits) -> None:
-    """limits: (key, maximum) pairs. 429 with Retry-After when any counter is at its maximum."""
-    for key, maximum in limits:
-        count, wait = repo.counter_state(key, LOGIN_WINDOW_SECONDS)
-        if count >= maximum:
+def _reserve_attempt(limits) -> None:
+    """limits: (key, maximum) pairs. Counts this attempt now, before any slow hashing, so a burst of simultaneous
+    requests cannot all pass the check. 429 with Retry-After when any counter is over its maximum."""
+    counts = [(key, maximum, repo.counter_hit(key, LOGIN_WINDOW_SECONDS)) for key, maximum in limits]
+    for key, maximum, count in counts:
+        if count > maximum:
+            _, wait = repo.counter_state(key, LOGIN_WINDOW_SECONDS)
             raise HTTPException(status_code=429, detail="Too many attempts. Wait a minute and try again.", headers={"Retry-After": str(wait)})
 
 
@@ -61,17 +63,17 @@ async def login(user_login: UserLogin, request: Request, response: Response):
     email = user_login.email.strip().lower()
     address = client_address(request)
     pair, account, whole = _key("pair", address, email), _key("account", email), _key("address", address)
-    _refuse_if_throttled([(pair, LOGIN_MAX_FAILURES), (account, LOGIN_MAX_ACCOUNT), (whole, LOGIN_MAX_ADDRESS)])
+    _reserve_attempt([(pair, LOGIN_MAX_FAILURES), (account, LOGIN_MAX_ACCOUNT), (whole, LOGIN_MAX_ADDRESS)])
     user = repo.get_user_by_email(email)
     stored_password = repo.get_password_hash(email) or _DUMMY_HASH
     password_ok = await _hash_work(verify_password, user_login.password, stored_password)
     if not user or not password_ok:
-        for k in (pair, account, whole):
-            repo.counter_hit(k, LOGIN_WINDOW_SECONDS)
         # An unknown email may be a mistyped password, so it is not stored; no organization can read this row
         repo.audit(user.org_id if user else None, "auth.login_failed", actor=user, address=address)
         raise HTTPException(status_code=401, detail="Invalid email or password")
     repo.counter_clear(pair)
+    repo.counter_refund(account)  # only failures count against the account and the address
+    repo.counter_refund(whole)
     if needs_rehash(stored_password):  # parameters were raised since this hash was made
         repo.set_password_hash(email, await _hash_work(hash_password, user_login.password))
     if not user.is_active:
