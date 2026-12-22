@@ -30,7 +30,10 @@ organizations 1───* users 1───* sessions
 | --- | --- | --- |
 | organizations | one row per tenant | the baseline migration creates `org-demo` |
 | users | account, role, scrypt password hash | email is unique; permissions come from the role, they are not stored |
-| sessions | sign-in tokens | only the sha256 of the token is stored; rows expire after 24 hours and expired rows are deleted when a new session is created |
+| sessions | sign-in tokens | only the sha256 of the token is stored; rows end after 30 minutes idle or 8 hours total; expired rows are deleted when a new session is created |
+| ws_tickets | one-time WebSocket tickets | sha256 only; valid 30 seconds; deleted when used |
+| login_counters | rate-limit counts shared by all server processes | key is a sha256 of address and/or email, so none is stored; rows older than an hour are deleted |
+| audit_events | append-only trail: sign-in, failed sign-in, sign-out, role or status change, provider connect or disconnect, recommendation applied | no secrets; `actor_id` has no foreign key so deleting a user keeps their history; `org_id` is null for a failed sign-in of an unknown email, which no organization can read. Read with `GET /api/audit` (permission `view_audit_logs`) |
 | resources, recommendations, executions, alerts, playbooks | the dashboard data | list fields (tags, resource ids, risks) and `metadata` are JSON (JSONB on Postgres) |
 | provider_connections | which providers are connected and their region | secrets are accepted on connect and never stored |
 

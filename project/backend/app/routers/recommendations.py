@@ -67,6 +67,7 @@ async def apply_recommendation(
     if not repo.claim_recommendation(current_user.org_id, recommendation_id):
         current = repo.get_recommendation(current_user.org_id, recommendation_id)
         raise HTTPException(status_code=409, detail=f"Recommendation is already {current.status if current else 'applied'}")
+    repo.audit(current_user.org_id, "recommendation.apply", actor=current_user, target=recommendation_id)
     # Create execution record
     execution = PlaybookExecution(
         id=f"exec-{datetime.now().timestamp()}",
