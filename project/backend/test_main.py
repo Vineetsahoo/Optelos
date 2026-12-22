@@ -86,8 +86,8 @@ def test_missing_token_is_rejected():
 def test_websocket_bad_json_is_cleaned_up():
     from main import manager
 
-    token = login()["Authorization"].split()[1]
-    with client.websocket_connect(f"/ws?token={token}") as ws:
+    from conftest import open_socket
+    with open_socket(client, login()) as ws:
         ws.receive_text()
         ws.send_text("not json")
     assert manager.active_connections == []
@@ -153,8 +153,8 @@ def test_websocket_requires_a_valid_token():
     with pytest.raises(WebSocketDisconnect):
         with client.websocket_connect("/ws"):
             pass
-    token = login()["Authorization"].split()[1]
-    with client.websocket_connect(f"/ws?token={token}") as ws:
+    from conftest import open_socket
+    with open_socket(client, login()) as ws:
         assert ws.receive_json()["type"] == "connection_established"
 
 

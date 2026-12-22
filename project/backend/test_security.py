@@ -420,13 +420,14 @@ def test_websocket_requires_a_valid_token():
 
 
 def test_websocket_survives_hostile_messages():
-    token = login()["Authorization"].split()[1]
-    with client.websocket_connect(f"/ws?token={token}") as ws:
+    from conftest import open_socket
+    auth = login()
+    with open_socket(client, auth) as ws:
         assert json.loads(ws.receive_text())["type"] == "connection_established"
         ws.send_text(json.dumps({"type": "heartbeat"}))
         assert json.loads(ws.receive_text())["type"] == "heartbeat_ack"
     for bad in ("not json", "[]", "null", "123", '"str"', "{" * 10000):
-        with client.websocket_connect(f"/ws?token={token}") as ws:
+        with open_socket(client, auth) as ws:
             ws.receive_text()
             ws.send_text(bad)
     assert client.get("/health").status_code == 200

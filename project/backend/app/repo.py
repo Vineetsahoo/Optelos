@@ -235,6 +235,13 @@ def counter_state(key: str, window: int):
         return row.count, max(1, int(window - (now - row.window_start).total_seconds()) + 1)
 
 
+def counter_refund(key: str) -> None:
+    """Takes back one attempt, for a login that turned out to be good"""
+    t = orm.LoginCounterRow
+    with session_scope() as s:
+        s.execute(update(t).where(t.key == key).values(count=case((t.count > 0, t.count - 1), else_=0)))
+
+
 def counter_clear(key: str) -> None:
     with session_scope() as s:
         s.execute(delete(orm.LoginCounterRow).where(orm.LoginCounterRow.key == key))

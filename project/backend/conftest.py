@@ -22,3 +22,9 @@ def fresh_demo_data():
     """Each test file starts from the built-in sample data, so what one file applies or resolves cannot change another's results"""
     reset()
     yield
+
+
+def open_socket(client, auth_headers):
+    """A WebSocket opened the way the app does it: a single-use ticket and an allowed Origin"""
+    t = client.post("/api/auth/ws-ticket", headers=auth_headers).json()["ticket"]
+    return client.websocket_connect(f"/ws?ticket={t}", headers={"origin": "http://localhost:3000"})

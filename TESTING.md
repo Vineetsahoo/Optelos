@@ -131,7 +131,7 @@ These are normal in larger organisations and were **not** done. Do not read thei
 | Real devices and slow networks | Only emulated viewports | Test on a real phone; throttle the network in browser devtools |
 | Penetration test by a human, and a dynamic scanner such as OWASP ZAP | Not available here; the tests above are hand-written equivalents | Run ZAP against the running app before any public launch |
 | Python 3.10, 3.11, 3.14 and Node 20 | Only Python 3.13 and Node 22 here (CI uses Python 3.12 and Node 22) | Add a version matrix to CI |
-| Multiple backend processes | Data is in the database, so workers share it; the login throttle is still per process | Move the throttle to the database (epic E3) |
+| Multiple backend processes | Data is in the database, so workers share it | Counters live in the database, so workers share them |
 | Real cloud accounts | The app has no real cloud connector yet | Contract and integration tests come with the first connector |
 | Large-scale load (thousands of users, several machines) | One shared CPU | Use k6 or Locust against a staging deployment |
 | Mutation testing | Slow and not set up | Try `mutmut` on the security-critical functions |
@@ -141,6 +141,7 @@ These are normal in larger organisations and were **not** done. Do not read thei
 ## Known issues (open)
 
 - **O-10:** `npm audit` shows 18 moderate advisories, all inside the Jest test toolchain; production dependencies show 0. Not shipped. See DEFECTS.md.
-- The login throttle is in memory and per process, and it uses the client address as the proxy sees it. Behind a reverse proxy, make sure the real client address is passed on.
+- The login and registration limits are kept in the database and use the address the server sees. Behind the Vercel proxy that is the proxy's, so per-address limits apply to everyone together until `PROXY_SECRET` is set on both Vercel and the API.
+- Anyone who registers joins the shared demo organization and can read its sample data. Fine for a demo; give each registration its own organization, or require an invite, before real data goes in.
+- On an empty database the server seeds the demo accounts (`admin@company.com`, password `password123`). Do not start it on an empty production database.
 - The body size limit checks the `Content-Length` header only; put a limit in the reverse proxy for chunked uploads.
-- Sign-in tokens are sent in the WebSocket URL (`/ws?token=`), which can appear in server logs. Acceptable for a demo; use a short-lived ticket in production.
