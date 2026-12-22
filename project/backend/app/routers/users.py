@@ -39,6 +39,7 @@ async def update_user(
     # Admin-only fields are ignored for non-admins; an admin may not remove their own admin access
     if target_user.id == current_user.id and (changes.get("is_active") is False or changes.get("role", "admin") != "admin") and is_admin:
         raise HTTPException(status_code=400, detail="You cannot demote or deactivate your own admin account")
+    before = {"role": target_user.role, "is_active": target_user.is_active, "name": target_user.name}
     if "name" in changes:
         target_user.name = changes["name"]
     if "role" in changes and is_admin:
@@ -47,6 +48,10 @@ async def update_user(
     if "is_active" in changes and is_admin:
         target_user.is_active = changes["is_active"]
     repo.save_user(target_user)
+    diff = {k: {"from": before[k], "to": v} for k, v in
+            {"role": target_user.role, "is_active": target_user.is_active, "name": target_user.name}.items() if v != before[k]}
+    if diff:
+        repo.audit(current_user.org_id, "user.update", actor=current_user, target=target_user.id, detail=diff)
     if ("role" in changes and is_admin) or ("is_active" in changes and is_admin):
         repo.delete_user_sessions(target_user.id)  # new rights or a lock-out take effect at once; they sign in again
     return target_user

@@ -24,6 +24,7 @@ async def connect_provider(
     # Mock provider connection validation
     credentials.provider = provider
     repo.connect_provider(current_user.org_id, provider, credentials.region, credentials.is_active)  # secrets are accepted here and never stored
+    repo.audit(current_user.org_id, "provider.connect", actor=current_user, target=provider, detail={"region": credentials.region})
     await manager.broadcast(current_user.org_id, {
         "type": "provider_connected",
         "provider": provider,
@@ -38,6 +39,7 @@ async def disconnect_provider(
 ):
     """Disconnect from a cloud provider"""
     repo.disconnect_provider(current_user.org_id, provider)
+    repo.audit(current_user.org_id, "provider.disconnect", actor=current_user, target=provider)
     await manager.broadcast(current_user.org_id, {
         "type": "provider_disconnected",
         "provider": provider,

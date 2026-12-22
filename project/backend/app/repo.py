@@ -5,6 +5,7 @@ error, not a leak. Looking up another organization's id returns nothing, exactly
 
 Each call is its own transaction. Anything that must not happen twice (applying a recommendation,
 registering an email) is decided by one conditional UPDATE or a unique key, so it holds with several workers."""
+import uuid
 from datetime import datetime, timedelta
 from typing import List, Optional
 
@@ -184,6 +185,27 @@ def set_session_expiry(token_hash: str, expires_at: datetime) -> None:
 def count_sessions() -> int:
     with session_scope() as s:
         return s.scalar(select(func.count()).select_from(orm.SessionRow))
+
+
+# --- audit trail (append and read only) -------------------------------------------------------
+def audit(org_id: Optional[str], action: str, actor: Optional[User] = None, target: Optional[str] = None,
+          detail: Optional[dict] = None, address: Optional[str] = None) -> None:
+    """Records one event. Callers pass only facts, never secrets: no passwords, keys or tokens."""
+    with session_scope() as s:
+        s.add(orm.AuditEventRow(id=uuid.uuid4().hex, org_id=org_id, at=datetime.now(), actor_id=actor.id if actor else None,
+                                actor_email=actor.email if actor else None, action=action, target=target, detail=detail or {}, address=address))
+
+
+def list_audit(org_id: str, action: Optional[str] = None, limit: int = 50, before: Optional[datetime] = None) -> List[dict]:
+    q = select(orm.AuditEventRow).where(orm.AuditEventRow.org_id == org_id)
+    if action:
+        q = q.where(orm.AuditEventRow.action == action)
+    if before:
+        q = q.where(orm.AuditEventRow.at < before)
+    with session_scope() as s:
+        return [{"id": r.id, "at": r.at.isoformat(), "actor_id": r.actor_id, "actor_email": r.actor_email, "action": r.action,
+                 "target": r.target, "detail": r.detail, "address": r.address}
+                for r in s.scalars(q.order_by(orm.AuditEventRow.at.desc(), orm.AuditEventRow.id).limit(limit))]
 
 
 # --- rate-limit counters ----------------------------------------------------------------------

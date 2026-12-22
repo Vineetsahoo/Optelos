@@ -3,7 +3,7 @@ from datetime import datetime
 from typing import Optional
 
 from sqlalchemy.dialects.postgresql import JSONB
-from sqlalchemy import JSON, Boolean, DateTime, Float, ForeignKey, Integer, String, Text
+from sqlalchemy import JSON, Boolean, DateTime, Float, ForeignKey, Index, Integer, String, Text
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 DEFAULT_ORG = "org-demo"
@@ -56,6 +56,22 @@ class WsTicketRow(Base):
     user_id: Mapped[str] = mapped_column(String(64), ForeignKey("users.id", ondelete="CASCADE"))
     org_id: Mapped[str] = mapped_column(String(64))
     expires_at: Mapped[datetime] = mapped_column(DateTime, index=True)
+
+
+class AuditEventRow(Base):
+    """Append-only: the API and repo have no update or delete for it. org_id is null for events with no known
+    organization (a failed sign-in for an unknown email); no organization can read those."""
+    __tablename__ = "audit_events"
+    id: Mapped[str] = mapped_column(String(32), primary_key=True)
+    org_id: Mapped[Optional[str]] = mapped_column(String(64), ForeignKey("organizations.id"), nullable=True)
+    at: Mapped[datetime] = mapped_column(DateTime)
+    actor_id: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)  # no foreign key on purpose
+    actor_email: Mapped[Optional[str]] = mapped_column(String(320), nullable=True)
+    action: Mapped[str] = mapped_column(String(64), index=True)
+    target: Mapped[Optional[str]] = mapped_column(String(128), nullable=True)
+    detail: Mapped[dict] = mapped_column(JSONType, default=dict)
+    address: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)
+    __table_args__ = (Index("ix_audit_events_org_at", "org_id", "at"),)
 
 
 class LoginCounterRow(Base):

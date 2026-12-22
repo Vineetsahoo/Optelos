@@ -5,7 +5,7 @@ from typing import List, Optional, Dict
 from datetime import datetime
 import hashlib, hmac, logging, os, secrets, threading, uuid
 from app.models import User, UserCreate, UserLogin, Token
-from app.auth import get_current_user, create_access_token, _token_key, request_token, cookies_enabled, set_session_cookie, clear_session_cookie
+from app.auth import get_current_user, create_access_token, _token_key, request_token, verify_token, cookies_enabled, set_session_cookie, clear_session_cookie
 from app.passwords import hash_password, needs_rehash, verify_password
 from app import repo
 from app.roles import get_role_permissions
@@ -68,6 +68,8 @@ async def login(user_login: UserLogin, request: Request, response: Response):
     if not user or not password_ok:
         for k in (pair, account, whole):
             repo.counter_hit(k, LOGIN_WINDOW_SECONDS)
+        # An unknown email may be a mistyped password, so it is not stored; no organization can read this row
+        repo.audit(user.org_id if user else None, "auth.login_failed", actor=user, address=address)
         raise HTTPException(status_code=401, detail="Invalid email or password")
     repo.counter_clear(pair)
     if needs_rehash(stored_password):  # parameters were raised since this hash was made
@@ -79,6 +81,7 @@ async def login(user_login: UserLogin, request: Request, response: Response):
     repo.save_user(user)
     # Create token
     access_token = create_access_token(user)
+    repo.audit(user.org_id, "auth.login", actor=user, address=address)
     if cookies_enabled():
         set_session_cookie(response, access_token)
     return Token(access_token=access_token, user=user)
@@ -123,9 +126,10 @@ async def ws_ticket(request: Request, current_user: User = Depends(get_current_u
     return {"ticket": ticket, "expires_in": repo.WS_TICKET_SECONDS}
 
 @router.post("/api/auth/logout-all")
-async def logout_all(response: Response, current_user: User = Depends(get_current_user)):
+async def logout_all(request: Request, response: Response, current_user: User = Depends(get_current_user)):
     """Sign out of every device"""
     repo.delete_user_sessions(current_user.id)
+    repo.audit(current_user.org_id, "auth.logout_all", actor=current_user, address=client_address(request))
     clear_session_cookie(response)
     return {"message": "Signed out everywhere"}
 
@@ -134,6 +138,9 @@ async def logout(request: Request, response: Response, credentials: Optional[HTT
     """Logout user and revoke the token server-side"""
     token = request_token(request, credentials)
     if token:
+        who = verify_token(token)
         repo.delete_session(_token_key(token))
+        if who:
+            repo.audit(who.org_id, "auth.logout", actor=who, address=client_address(request))
     clear_session_cookie(response)
     return {"message": "Logged out successfully"}
