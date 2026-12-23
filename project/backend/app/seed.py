@@ -2,6 +2,7 @@
 
 Everything seeded here is labelled sample data in the interface; none of it is real."""
 import logging
+import os
 import sys
 
 from alembic import command
@@ -30,6 +31,29 @@ def is_empty() -> bool:
         return s.scalar(select(func.count()).select_from(orm.UserRow)) == 0
 
 
+def add_sample_records(s, org_id: str, prefix: str = "") -> None:
+    """Writes the sample resources, recommendations, alerts and playbooks into one organization. Record ids are
+    primary keys across the whole table, so another organization's copy gets a prefix, and the ids that records
+    use to point at each other are rewritten to match."""
+    sample = Sample()
+    def new(i: str) -> str:
+        return f"{prefix}{i}"
+    for r in sample.resources:
+        r.id = new(r.id)
+    for rec in sample.recommendations:
+        rec.id, rec.resource_ids = new(rec.id), [new(i) for i in rec.resource_ids]
+    for a in sample.alerts:
+        a.id, a.resource_id = new(a.id), (new(a.resource_id) if a.resource_id else None)
+    for pb in sample.playbooks:
+        pb.id = new(pb.id)
+    for model, row, rename in ((sample.resources, orm.ResourceRow, {"metadata": "meta"}),
+                               (sample.recommendations, orm.RecommendationRow, {}),
+                               (sample.alerts, orm.AlertRow, {"metadata": "meta"}),
+                               (sample.playbooks, orm.PlaybookRow, {})):
+        for m in model:
+            s.add(row(org_id=org_id, **{rename.get(k, k): v for k, v in m.model_dump().items()}))
+
+
 def seed() -> None:
     sample = Sample()
     pw = hash_password("password123")  # one shared demo password, as documented in the README
@@ -38,12 +62,7 @@ def seed() -> None:
             s.add(orm.UserRow(id=u.id, email=u.email, name=u.name, role=u.role, password_hash=pw,
                               is_active=u.is_active, created_at=u.created_at, last_login_at=u.last_login_at))
         s.flush()
-        for model, row, rename in ((sample.resources, orm.ResourceRow, {"metadata": "meta"}),
-                                   (sample.recommendations, orm.RecommendationRow, {}),
-                                   (sample.alerts, orm.AlertRow, {"metadata": "meta"}),
-                                   (sample.playbooks, orm.PlaybookRow, {})):
-            for m in model:
-                s.add(row(**{rename.get(k, k): v for k, v in m.model_dump().items()}))
+        add_sample_records(s, orm.DEFAULT_ORG)
 
 
 def reset() -> None:
@@ -54,12 +73,22 @@ def reset() -> None:
     seed()
 
 
+def demo_seed_allowed() -> bool:
+    """The demo accounts share a published password, so a server database (Postgres) gets them only when SEED_DEMO=1 says
+    so. A local SQLite file is a demo database by nature and is seeded unless SEED_DEMO=0."""
+    flag = os.getenv("SEED_DEMO", "").strip()
+    return flag == "1" if flag in ("0", "1") else engine.dialect.name == "sqlite"
+
+
 def init_db() -> None:
-    """Start-up: migrate, then seed the demo data into an empty database"""
+    """Start-up: migrate, then seed the demo data into an empty database when that is allowed"""
     migrate()
     if is_empty():
-        seed()
-        logger.info("Seeded the demo data into an empty database")
+        if demo_seed_allowed():
+            seed()
+            logger.info("Seeded the demo data into an empty database")
+        else:
+            logger.warning("The database is empty and SEED_DEMO is not 1, so no accounts exist; run `python -m app.seed` or set SEED_DEMO=1 for a demo")
 
 
 if __name__ == "__main__":

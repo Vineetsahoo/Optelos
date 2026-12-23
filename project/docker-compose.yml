@@ -6,6 +6,7 @@ services:
     environment:
       CORS_ORIGINS: http://localhost:5173
       DATABASE_URL: postgresql://optelos:local-dev-only@db:5432/optelos
+      SEED_DEMO: "1"  # a local demo database, so it gets the sample accounts
     depends_on:
       db:
         condition: service_healthy

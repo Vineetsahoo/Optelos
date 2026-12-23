@@ -69,11 +69,10 @@ def roles():
     out = {"admin": admin}
     for role in ("manager", "analyst", "viewer"):
         email = f"{role}-{uuid.uuid4().hex[:6]}@sec.test"
-        user = client.post("/api/auth/register", json={"email": email, "name": role, "password": "pw123456!"}).json()
-        r = client.put(f"/api/users/{user['id']}", json={"role": role}, headers=admin)
-        assert r.status_code == 200, r.text
+        from conftest import make_demo_user
+        user = make_demo_user(email, role, role, "pw123456!")
         out[role] = login(email, "pw123456!")
-        out[role + "_id"] = user["id"]
+        out[role + "_id"] = user.id
     return out
 
 
@@ -130,10 +129,11 @@ def test_expired_token_is_rejected_and_removed():
 
 def test_token_stops_working_when_the_user_is_deactivated(roles):
     email = f"gone-{uuid.uuid4().hex[:6]}@sec.test"
-    user = client.post("/api/auth/register", json={"email": email, "name": "g", "password": "pw123456!"}).json()
+    from conftest import make_demo_user
+    user = make_demo_user(email, "g", "viewer", "pw123456!")
     h = login(email, "pw123456!")
     assert client.get("/api/auth/me", headers=h).status_code == 200
-    assert client.put(f"/api/users/{user['id']}", json={"is_active": False}, headers=roles["admin"]).status_code == 200
+    assert client.put(f"/api/users/{user.id}", json={"is_active": False}, headers=roles["admin"]).status_code == 200
     assert client.get("/api/auth/me", headers=h).status_code == 401
     assert client.post("/api/auth/login", json={"email": email, "password": "pw123456!"}).status_code == 401
 

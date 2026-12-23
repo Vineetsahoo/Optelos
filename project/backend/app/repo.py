@@ -89,6 +89,25 @@ def list_users(org_id: str) -> List[User]:
         return [_user(r) for r in s.scalars(select(orm.UserRow).where(orm.UserRow.org_id == org_id).order_by(orm.UserRow.created_at, orm.UserRow.id))]
 
 
+def create_workspace(user: User, password_hash: str) -> str:
+    """Self-registration: a new organization holding its own copy of the sample data, and the user in it, in one
+    transaction (a taken email leaves nothing behind). Returns the organization id."""
+    from app.seed import add_sample_records  # seed imports the models, so it is loaded here rather than at the top
+    key = uuid.uuid4().hex[:12]
+    org_id = f"org-{key}"
+    try:
+        with session_scope() as s:
+            s.add(orm.Organization(id=org_id, name=f"{user.name[:40]}'s workspace", created_at=datetime.now()))
+            s.flush()
+            s.add(orm.UserRow(id=user.id, org_id=org_id, email=user.email, name=user.name, role=user.role, password_hash=password_hash,
+                              is_active=user.is_active, created_at=user.created_at, last_login_at=user.last_login_at))
+            s.flush()  # the unique email decides before any sample rows are written
+            add_sample_records(s, org_id, prefix=f"{key}-")
+    except IntegrityError as e:
+        raise EmailTaken(user.email) from e
+    return org_id
+
+
 def add_user(user: User, password_hash: str) -> None:
     try:
         with session_scope() as s:

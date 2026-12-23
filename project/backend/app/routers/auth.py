@@ -108,7 +108,7 @@ async def register(user_create: UserCreate, request: Request):
     try:
         if repo.get_user_by_email(email):
             raise repo.EmailTaken(email)
-        repo.add_user(new_user, password_hash)
+        repo.create_workspace(new_user, password_hash)
     except repo.EmailTaken:  # also when a simultaneous request won the race; the unique key decides
         # shortcut: the 400 still tells a caller the address is taken; hiding that needs email confirmation
         raise HTTPException(status_code=400, detail="This account could not be created")

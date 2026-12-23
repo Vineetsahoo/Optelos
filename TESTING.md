@@ -141,7 +141,7 @@ These are normal in larger organisations and were **not** done. Do not read thei
 ## Known issues (open)
 
 - **O-10:** `npm audit` shows 18 moderate advisories, all inside the Jest test toolchain; production dependencies show 0. Not shipped. See DEFECTS.md.
-- The login and registration limits are kept in the database and use the address the server sees. Behind the Vercel proxy that is the proxy's, so per-address limits apply to everyone together until `PROXY_SECRET` is set on both Vercel and the API.
-- Anyone who registers joins the shared demo organization and can read its sample data. Fine for a demo; give each registration its own organization, or require an invite, before real data goes in.
-- On an empty database the server seeds the demo accounts (`admin@company.com`, password `password123`). Do not start it on an empty production database.
+- The login and registration limits are kept in the database and use the address the server sees. Behind the Vercel proxy that is the proxy's, so per-address limits apply to everyone together until `PROXY_SECRET` is set on both Vercel and the API (see the README).
+- Each registration creates an organization with its own copy of the sample data and no way to invite others. The number of organizations is not capped except by the registration limit, so a public deployment on a small database can be filled with them.
+- A SQLite database is seeded with the demo accounts (`admin@company.com`, password `password123`) when empty. A Postgres database is seeded only with `SEED_DEMO=1`; keep that off wherever real data lives.
 - The body size limit checks the `Content-Length` header only; put a limit in the reverse proxy for chunked uploads.
