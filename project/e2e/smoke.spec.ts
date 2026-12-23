@@ -62,3 +62,18 @@ test('overview figures match the API', async ({ page }) => {
   await expect(page.locator('main')).toContainText(Math.round(api.total_resources).toLocaleString());
   await expect(page.locator('main')).toContainText(`${Math.round(api.optimization_score)}%`);
 });
+
+test('an admin reads the audit log and a viewer is not offered it', async ({ page, request }) => {
+  await signIn(page);
+  await openSection(page, 'Settings');
+  await page.getByRole('tab', { name: 'Audit log' }).click();
+  const panel = page.getByRole('tabpanel', { name: 'Audit log' });
+  await expect(panel.getByRole('table')).toBeVisible();
+  await expect(panel.getByRole('cell', { name: 'Signed in', exact: true }).first()).toBeVisible();
+  await page.getByRole('button', { name: 'Sign out' }).first().click();
+
+  const reg = await request.post('http://localhost:8000/api/auth/register', { data: { email: `a${Date.now()}@e2e.test`, name: 'Viewer', password: 'password123' } });
+  await signIn(page, (await reg.json()).email);
+  await openSection(page, 'Settings');
+  await expect(page.getByRole('tab', { name: 'Audit log' })).toHaveCount(0);
+});

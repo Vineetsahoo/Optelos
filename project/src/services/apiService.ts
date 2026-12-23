@@ -1,5 +1,6 @@
 import axios, { AxiosInstance, AxiosRequestConfig } from 'axios';
 import { COOKIE_MODE, session } from './session';
+import type { AuditEvent } from '../utils/auditText';
 
 // Shape of AIRecommendation as returned by backend/main.py
 export interface BackendRecommendation {
@@ -185,6 +186,12 @@ export class ApiService {
 
   async generatePlaybook(recommendationId: string) {
     return this.post('/playbooks/generate', undefined, { params: { recommendation_id: recommendationId } });
+  }
+
+  async getAudit(before?: string) {
+    const params = new URLSearchParams({ limit: '50' });
+    if (before) params.set('before', before);
+    return this.get<AuditEvent[]>(`/audit?${params.toString()}`);
   }
 
   async getProviders() {
