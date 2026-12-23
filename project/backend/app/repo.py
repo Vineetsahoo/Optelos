@@ -5,6 +5,7 @@ error, not a leak. Looking up another organization's id returns nothing, exactly
 
 Each call is its own transaction. Anything that must not happen twice (applying a recommendation,
 registering an email) is decided by one conditional UPDATE or a unique key, so it holds with several workers."""
+import secrets
 import uuid
 from datetime import datetime, timedelta
 from typing import List, Optional
@@ -396,3 +397,40 @@ def disconnect_provider(org_id: str, provider: str) -> None:
     with session_scope() as s:
         s.execute(delete(orm.ProviderConnectionRow).where(orm.ProviderConnectionRow.org_id == org_id,
                                                           orm.ProviderConnectionRow.provider == provider))
+
+
+# --- AWS connection (one per organization) ------------------------------------------------------
+def _aws_dict(r: orm.AwsConnectionRow) -> dict:
+    return {"role_arn": r.role_arn, "external_id": r.external_id, "status": r.status, "account_id": r.account_id,
+            "last_checked_at": r.last_checked_at.isoformat() if r.last_checked_at else None, "error": r.error}
+
+
+def get_aws_connection(org_id: str) -> Optional[dict]:
+    with session_scope() as s:
+        r = s.get(orm.AwsConnectionRow, org_id)
+        return _aws_dict(r) if r else None
+
+
+def save_aws_connection(org_id: str, role_arn: Optional[str]) -> dict:
+    """Creates the connection with a new random external ID, or sets the role on the existing one. The external ID never
+    changes after creation, and a different role goes back to pending because it has not been tested."""
+    with session_scope() as s:
+        r = s.get(orm.AwsConnectionRow, org_id)
+        if r is None:
+            r = orm.AwsConnectionRow(org_id=org_id, external_id=secrets.token_urlsafe(32), status="pending", created_at=datetime.now())
+            s.add(r)
+        if role_arn is not None and role_arn != r.role_arn:
+            r.role_arn, r.status, r.account_id, r.error, r.last_checked_at = role_arn, "pending", None, None, None
+        return _aws_dict(r)
+
+
+def record_aws_test(org_id: str, status: str, account_id: Optional[str], error: Optional[str]) -> dict:
+    with session_scope() as s:
+        r = s.get(orm.AwsConnectionRow, org_id)
+        r.status, r.account_id, r.error, r.last_checked_at = status, account_id, error, datetime.now()
+        return _aws_dict(r)
+
+
+def delete_aws_connection(org_id: str) -> None:
+    with session_scope() as s:
+        s.execute(delete(orm.AwsConnectionRow).where(orm.AwsConnectionRow.org_id == org_id))

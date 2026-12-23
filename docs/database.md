@@ -34,6 +34,7 @@ organizations 1───* users 1───* sessions
 | ws_tickets | one-time WebSocket tickets | sha256 only; valid 30 seconds; deleted when used |
 | login_counters | rate-limit counts shared by all server processes | key is a sha256 of address and/or email, so none is stored; rows older than an hour are deleted |
 | audit_events | append-only trail: sign-in, failed sign-in, sign-out, role or status change, provider connect or disconnect, recommendation applied | no secrets; `actor_id` has no foreign key so deleting a user keeps their history; `org_id` is null for a failed sign-in of an unknown email, which no organization can read. Read with `GET /api/audit` (permission `view_audit_logs`) |
+| aws_connections | one row per organization: IAM role ARN, random external ID, status (`pending`, `connected`, `failed`), the account id AWS reported, last check time and a short error | holds no access key and no temporary credentials; the external ID is an anti-impersonation token, shown only to users who may manage settings. Managed with `/api/aws/connection` |
 | resources, recommendations, executions, alerts, playbooks | the dashboard data | list fields (tags, resource ids, risks) and `metadata` are JSON (JSONB on Postgres) |
 | provider_connections | which providers are connected and their region | secrets are accepted on connect and never stored |
 

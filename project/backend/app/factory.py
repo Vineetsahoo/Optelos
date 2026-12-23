@@ -9,7 +9,7 @@ import asyncio, logging, os, uuid
 from app.auth import cookies_enabled, COOKIE_NAME, allowed_origins
 from app.seed import init_db
 from app.realtime import generate_periodic_alerts
-from app.routers import system, auth, resources, recommendations, executions, alerts, analytics, providers, playbooks, dashboard, users, audit, ws
+from app.routers import system, auth, resources, recommendations, executions, alerts, analytics, providers, playbooks, dashboard, users, audit, ws, aws
 
 # Set up logging
 logging.basicConfig(level=logging.INFO)
@@ -94,7 +94,7 @@ app.add_middleware(
 )
 
 
-for _r in (system, auth, resources, recommendations, executions, alerts, analytics, providers, playbooks, dashboard, users, audit, ws):
+for _r in (system, auth, resources, recommendations, executions, alerts, analytics, providers, playbooks, dashboard, users, audit, ws, aws):
     app.include_router(_r.router)
 
 init_db()
