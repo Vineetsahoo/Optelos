@@ -174,3 +174,49 @@ def test_websocket_of_org_b_does_not_receive_org_a_events(orgs):
         assert client.post("/api/resources/sync", headers=a).status_code == 200  # an event for org A
         ws.send_json({"type": "heartbeat"})
         assert ws.receive_json()["type"] == "heartbeat_ack"  # the next message is ours, so nothing from A was queued
+
+
+def _register_and_login(prefix):
+    email = f"{prefix}-{uuid.uuid4().hex[:6]}@ws.test"
+    r = client.post("/api/auth/register", json={"email": email, "name": prefix, "password": "workspace-pw-1"})
+    assert r.status_code == 200, r.text
+    return _login(email, "workspace-pw-1")
+
+
+def test_each_registration_gets_its_own_workspace_with_its_own_sample_data():
+    demo = _login("admin@company.com", "password123")
+    demo_ids = {r["id"] for r in client.get("/api/resources", headers=demo).json()}
+    one, two = _register_and_login("one"), _register_and_login("two")
+    mine = client.get("/api/resources", headers=one).json()
+    theirs = client.get("/api/resources", headers=two).json()
+    from app.fixtures import Sample
+    assert len(mine) == len(Sample().resources)  # a full private copy of the sample data, whatever the demo org has since gained
+    assert not demo_ids & {r["id"] for r in mine}  # none of it is the demo organization's rows
+    assert not {r["id"] for r in mine} & {r["id"] for r in theirs}
+    my_resource_ids = {r["id"] for r in mine}
+    for rec in client.get("/api/recommendations", headers=one).json():
+        assert set(rec["resource_ids"]) <= my_resource_ids  # references point inside the copy
+    for alert in client.get("/api/alerts", headers=one).json():
+        assert alert["resource_id"] is None or alert["resource_id"] in my_resource_ids
+    assert {u["email"] for u in client.get("/api/users", headers=demo).json()}.isdisjoint({"one", "two"})
+
+
+def test_a_new_workspace_is_listed_by_org_and_leaves_the_demo_org_alone():
+    before = len(repo.list_users("org-demo"))
+    _register_and_login("three")
+    assert len(repo.list_users("org-demo")) == before
+
+
+def test_a_taken_email_leaves_no_organization_or_sample_rows_behind():
+    from app import orm
+    from app.db import session_scope
+    from sqlalchemy import func, select
+
+    def counts():
+        with session_scope() as s:
+            return len(repo.list_org_ids()), s.scalar(select(func.count()).select_from(orm.ResourceRow))
+    body = {"email": f"dup-{uuid.uuid4().hex[:6]}@ws.test", "name": "dup", "password": "workspace-pw-1"}
+    assert client.post("/api/auth/register", json=body).status_code == 200
+    before = counts()
+    assert client.post("/api/auth/register", json=body).status_code == 400
+    assert counts() == before

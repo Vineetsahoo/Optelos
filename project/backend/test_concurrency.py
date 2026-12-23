@@ -33,7 +33,12 @@ def test_parallel_registration_of_one_email_creates_one_account():
     with ThreadPoolExecutor(16) as pool:
         codes = list(pool.map(lambda _: call("POST", "/api/auth/register", json={"email": email, "name": "r", "password": "pw123456!"}).status_code, range(16)))
     assert codes.count(200) == 1, codes
-    assert sum(1 for u in repo.list_users("org-demo") if u.email == email) == 1
+    from app import orm
+    from app.db import session_scope
+    from sqlalchemy import func, select
+    with session_scope() as s:
+        assert s.scalar(select(func.count()).select_from(orm.UserRow).where(orm.UserRow.email == email)) == 1
+        assert s.scalar(select(func.count()).select_from(orm.Organization).where(orm.Organization.name == "r's workspace")) == 1  # the 15 losers left no organization behind
 
 
 def test_parallel_logins_all_succeed_with_unique_tokens():

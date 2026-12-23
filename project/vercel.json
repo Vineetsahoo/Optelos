@@ -1,6 +1,19 @@
 {
-  "rewrites": [
-    { "source": "/api/:path*", "destination": "https://optelos-api.onrender.com/api/:path*" },
-    { "source": "/health", "destination": "https://optelos-api.onrender.com/health" }
+  "routes": [
+    {
+      "src": "/api/(.*)",
+      "dest": "https://optelos-api.onrender.com/api/$1",
+      "transforms": [
+        {
+          "type": "request.headers",
+          "op": "set",
+          "target": { "key": "x-proxy-secret" },
+          "args": "$PROXY_SECRET",
+          "env": ["PROXY_SECRET"]
+        }
+      ]
+    },
+    { "src": "/health", "dest": "https://optelos-api.onrender.com/health" },
+    { "handle": "filesystem" }
   ]
 }

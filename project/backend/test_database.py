@@ -100,3 +100,11 @@ def test_a_failed_write_rolls_back():
             s.flush()
             raise RuntimeError("boom")
     assert repo.get_alert("org-demo", "rollback-me") is None
+
+
+def test_an_empty_postgres_database_gets_no_demo_accounts_unless_asked(monkeypatch):
+    from app import seed
+    for url, flag, expected in (("sqlite", "", True), ("sqlite", "0", False), ("postgresql", "", False), ("postgresql", "1", True), ("postgresql", "yes", False)):
+        monkeypatch.setattr(seed.engine.dialect, "name", url)
+        monkeypatch.setenv("SEED_DEMO", flag)
+        assert seed.demo_seed_allowed() is expected, (url, flag)

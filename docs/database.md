@@ -28,7 +28,7 @@ organizations 1───* users 1───* sessions
 
 | Table | Holds | Notes |
 | --- | --- | --- |
-| organizations | one row per tenant | the baseline migration creates `org-demo` |
+| organizations | one row per tenant | the baseline migration creates `org-demo`; every self-registration adds one (`org-<12 hex>`) holding its own copy of the sample data, whose record ids carry that prefix because ids are primary keys across the table |
 | users | account, role, scrypt password hash | email is unique; permissions come from the role, they are not stored |
 | sessions | sign-in tokens | only the sha256 of the token is stored; rows end after 30 minutes idle or 8 hours total; expired rows are deleted when a new session is created |
 | ws_tickets | one-time WebSocket tickets | sha256 only; valid 30 seconds; deleted when used |

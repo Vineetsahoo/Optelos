@@ -57,7 +57,8 @@ Accounts created with **Register** are always **Viewer** (read only). An admin c
 | `CORS_ORIGINS` | Backend env, comma-separated | `http://localhost:3000,http://localhost:5173` |
 | `DATABASE_URL` | Backend env: SQLAlchemy URL; `postgres://` URLs are accepted | SQLite file `project/backend/optelos.db` |
 | `AUTH_COOKIES` | Backend env: `1` also signs in with a `__Host-session` cookie and enforces Origin plus `X-Optelos-Client` on cookie writes. The frontend does not use it yet | off |
-| `PROXY_SECRET` | Backend env: a long random value. `X-Forwarded-For` is trusted for the sign-in throttle only when the request carries a matching `X-Proxy-Secret` | unset (socket address is used) |
+| `PROXY_SECRET` | Backend env **and** a Vercel project env var of the same name (Production and Preview): a long random value, e.g. `openssl rand -hex 32`. `vercel.json` makes Vercel send it as `X-Proxy-Secret` on `/api` requests; the API then trusts `X-Forwarded-For` for the sign-in limits. Never commit it | unset (the socket address is used, which behind the proxy is the proxy's) |
+| `SEED_DEMO` | Backend env: `1` seeds the demo accounts into an empty database, `0` never does | on for SQLite, off for Postgres |
 | `LOGIN_MAX_FAILURES`, `LOGIN_MAX_ACCOUNT`, `LOGIN_MAX_ADDRESS`, `REGISTER_MAX` | Backend env: failed sign-ins per minute for one address and account (5), per account (20), per address (30), and registrations per address (10). Counters are stored in the database | 5, 20, 30, 10 |
 | `EXECUTION_SECONDS` | Backend env: how long a demo execution "runs" | `5` |
 | `LOGIN_MAX_FAILURES` | Backend env: wrong passwords allowed per account and address per minute | `5` |
