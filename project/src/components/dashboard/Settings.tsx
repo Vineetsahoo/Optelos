@@ -3,6 +3,7 @@ import { apiService } from '../../services/apiService';
 import { PageHeader } from '../ui/PageHeader';
 import { Icon, IconName } from '../ui/Icon';
 import { User } from '../../types';
+import { AuditLog } from './AuditLog';
 
 // shortcut: these actions have no backend endpoint (or credentials form) yet; enable them once main.py implements them
 const COMING_SOON = 'Coming soon: not connected to the backend yet';
@@ -52,6 +53,8 @@ export const Settings: React.FC<{ currentUser?: User | null }> = ({ currentUser 
     { id: 'database', name: 'Database', icon: 'db', demo: true },
     { id: 'api', name: 'API keys', icon: 'cloud-key', demo: true },
   ];
+
+  if (currentUser?.permissions.includes('view_audit_logs')) tabs.push({ id: 'audit', name: 'Audit log', icon: 'shield' });
 
   const notificationOptions = ['Cost alerts', 'Optimization recommendations', 'Security alerts'];
 
@@ -129,6 +132,8 @@ export const Settings: React.FC<{ currentUser?: User | null }> = ({ currentUser 
           )}
         </>
       )}
+
+      {activeTab === 'audit' && <AuditLog />}
 
       {activeTab === 'security' && (
         <section role="tabpanel" id="panel-security" aria-labelledby="tab-security" className="panel">
