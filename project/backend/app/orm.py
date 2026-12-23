@@ -74,6 +74,19 @@ class AuditEventRow(Base):
     __table_args__ = (Index("ix_audit_events_org_at", "org_id", "at"),)
 
 
+class AwsConnectionRow(Base):
+    """One AWS account per organization, reached by assuming a role. Holds a role ARN and an external ID, never an access key."""
+    __tablename__ = "aws_connections"
+    org_id: Mapped[str] = mapped_column(String(64), ForeignKey("organizations.id"), primary_key=True)
+    role_arn: Mapped[Optional[str]] = mapped_column(String(600), nullable=True)
+    external_id: Mapped[str] = mapped_column(String(64))
+    status: Mapped[str] = mapped_column(String(16), default="pending")  # pending | connected | failed
+    account_id: Mapped[Optional[str]] = mapped_column(String(12), nullable=True)
+    last_checked_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+    error: Mapped[Optional[str]] = mapped_column(String(300), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime)
+
+
 class LoginCounterRow(Base):
     """Attempts per sha256(key) inside a time window. The key hashes an address and/or email, so no email is stored."""
     __tablename__ = "login_counters"

@@ -26,7 +26,7 @@ PUBLIC = {("GET", "/"), ("GET", "/health"), ("POST", "/api/auth/login"), ("POST"
           ("GET", "/api/analytics/cost-breakdown"), ("GET", "/api/analytics/cost-metrics"),
           ("GET", "/api/analytics/optimization-impact"), ("GET", "/api/analytics/savings-forecast")}
 TENANT_ROUTES = {
-    ("GET", "/api/alerts"), ("GET", "/api/audit"), ("POST", "/api/alerts/{alert_id}/acknowledge"), ("POST", "/api/alerts/{alert_id}/resolve"),
+    ("GET", "/api/alerts"), ("GET", "/api/audit"), ("GET", "/api/aws/connection"), ("PUT", "/api/aws/connection"), ("POST", "/api/aws/connection/test"), ("DELETE", "/api/aws/connection"), ("POST", "/api/alerts/{alert_id}/acknowledge"), ("POST", "/api/alerts/{alert_id}/resolve"),
     ("GET", "/api/dashboard/overview"), ("GET", "/api/executions"), ("GET", "/api/executions/{execution_id}"),
     ("GET", "/api/playbooks"), ("POST", "/api/playbooks/generate"), ("GET", "/api/playbooks/{playbook_id}"),
     ("GET", "/api/providers"), ("POST", "/api/providers/{provider}/connect"), ("DELETE", "/api/providers/{provider}/disconnect"),
