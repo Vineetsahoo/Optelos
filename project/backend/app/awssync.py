@@ -41,13 +41,13 @@ def sync_org(org_id: str, regions: list, actor=None) -> dict:
     """Blocking. Reads the account and makes the inventory match, then records the result on the connection and in the audit
     trail. Raises whatever AWS raised; the caller records a failure."""
     c = repo.get_aws_connection(org_id)
-    found = aws.discover(aws.role_session(c["role_arn"], c["external_id"], org_id), regions, c["account_id"], org_id)
+    found, extras = aws.discover(aws.role_session(c["role_arn"], c["external_id"], org_id), regions, c["account_id"], org_id)
     result = repo.replace_aws_resources(org_id, regions, found)
     counts = {k: sum(1 for r in found if r.type == k) for k in ("ec2_instance", "ebs_volume", "rds_instance")}
-    summary = {"counts": counts, **result, "scheduled": actor is None}
+    summary = {"counts": counts, **result, **extras, "scheduled": actor is None}
     repo.record_aws_sync(org_id, "ok", None, regions, summary)
     repo.audit(org_id, "aws.sync", actor=actor, target=c["account_id"], detail={"regions": regions, **summary})
-    return {"regions": regions, "counts": counts, **result}
+    return {"regions": regions, "counts": counts, **result, **extras}
 
 
 def _period():

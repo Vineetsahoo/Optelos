@@ -117,11 +117,69 @@ def _fill_cpu(cw, targets: list, now: datetime) -> None:
                 res.metadata["utilization_days"] = UTILIZATION_DAYS
 
 
-def discover(session, regions: list[str], account_id: str, org_id: str) -> list[CloudResource]:
+_OPTIMIZER_NOTES = {
+    "not_enabled": "Compute Optimizer is not turned on in this account or region, so there are no right-sizing findings.",
+    "no_access": "The role has no Compute Optimizer permission. Add compute-optimizer:GetEC2InstanceRecommendations and compute-optimizer:GetEBSVolumeRecommendations.",
+    "error": "Compute Optimizer returned an error. Findings were skipped; try the next sync.",
+}
+
+
+def _optimizer_meta(finding: str, option: dict | None, lookback, recommended: str | None, idle=None) -> dict:
+    sav = (option or {}).get("savingsOpportunity") or {}
+    est = sav.get("estimatedMonthlySavings") or {}
+    return {"source": "aws-compute-optimizer", "finding": finding, "recommended": recommended,
+            "performance_risk": (option or {}).get("performanceRisk"), "estimated_monthly_savings": est.get("value"),
+            "currency": est.get("currency"), "savings_percent": sav.get("savingsOpportunityPercentage"),
+            "lookback_days": int(lookback) if lookback else None, "idle": None if idle is None else idle == "True"}
+
+
+def _best(options: list) -> dict | None:
+    return min(options, key=lambda o: o.get("rank", 99)) if options else None
+
+
+def _tokens(call, key: str, **kw):
+    token = None
+    while True:
+        page = call(**kw, **({"nextToken": token} if token else {}))
+        yield from page[key]
+        token = page.get("nextToken")
+        if not token:
+            return
+
+
+def _apply_optimizer(session, region: str, local: dict, account_id: str) -> tuple[str, int]:
+    """Attaches Compute Optimizer findings to the instances and volumes found in this region. Returns (status, count). Never
+    raises for an AWS refusal: these are extras, and the sync summary reports what happened."""
+    co, n = session.client("compute-optimizer", region_name=region), 0
+    try:
+        for r in _tokens(co.get_ec2_instance_recommendations, "instanceRecommendations", accountIds=[account_id]):
+            res = local.get(r["instanceArn"].rsplit("/", 1)[-1])
+            if res is not None:
+                opt = _best(r.get("recommendationOptions", []))
+                res.metadata["compute_optimizer"] = _optimizer_meta(r.get("finding"), opt, r.get("lookBackPeriodInDays"),
+                                                                    opt and opt.get("instanceType"), r.get("idle"))
+                n += 1
+        for r in _tokens(co.get_ebs_volume_recommendations, "volumeRecommendations", accountIds=[account_id]):
+            res = local.get(r["volumeArn"].rsplit("/", 1)[-1])
+            if res is not None:
+                opt = _best(r.get("volumeRecommendationOptions", []))
+                cfg = (opt or {}).get("configuration") or {}
+                better = f"{cfg['volumeType']} {cfg['volumeSize']} GiB" if cfg.get("volumeType") and cfg.get("volumeSize") else None
+                res.metadata["compute_optimizer"] = _optimizer_meta(r.get("finding"), opt, r.get("lookBackPeriodInDays"), better)
+                n += 1
+    except ClientError as e:
+        code = e.response["Error"]["Code"]
+        return ("not_enabled" if code == "OptInRequiredException" else
+                "no_access" if code in ("AccessDenied", "AccessDeniedException", "UnauthorizedOperation") else "error"), n
+    return "ok", n
+
+
+def discover(session, regions: list[str], account_id: str, org_id: str) -> tuple[list[CloudResource], dict]:
     """Lists EC2 instances, EBS volumes and RDS instances. Cost and utilization are not known yet (later slices read Cost
     Explorer), so cost is 0 and flagged in the metadata rather than guessed. Utilization is the 14-day average CPU from
-    CloudWatch for running instances and databases, and stays unknown where there is no data. Raises DiscoveryError."""
-    now, out = datetime.now(), []
+    CloudWatch for running instances and databases, and stays unknown where there is no data. Compute Optimizer findings are
+    attached when available. Returns (resources, {"compute_optimizer": summary}). Raises DiscoveryError."""
+    now, out, optimizer = datetime.now(), [], {}
 
     def add(rid, region, name, kind, size, status, created, tags, meta):
         # the row id mixes in the organization, so two organizations reaching one account never share a row
@@ -155,7 +213,10 @@ def discover(session, regions: list[str], account_id: str, org_id: str) -> list[
                 targets.append((out[-1], "AWS/RDS", "DBInstanceIdentifier", d["DBInstanceIdentifier"]))
         if targets:
             _fill_cpu(session.client("cloudwatch", region_name=region), targets, now)
-    return out
+        optimizer[region] = _apply_optimizer(session, region, {r.metadata["aws_id"]: r for r in out if r.region == region and r.type != "rds_instance"}, account_id)
+    bad = next((s for s, _ in optimizer.values() if s != "ok"), "ok")
+    return out, {"compute_optimizer": {"status": bad, "message": _OPTIMIZER_NOTES.get(bad), "regions": {r: s for r, (s, _) in optimizer.items()},
+                                      "recommendations": sum(n for _, n in optimizer.values())}}
 
 
 def role_template(principal: str, external_id: str) -> str:
