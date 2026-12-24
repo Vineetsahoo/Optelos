@@ -1,10 +1,11 @@
 import { expect, test } from '@playwright/test';
+import { openLogin } from '../e2e/helpers';
 
 const API = 'http://localhost:8001/api';
 
 async function signIn(page: import('@playwright/test').Page) {
   await page.goto('/');
-  await page.getByRole('button', { name: /^Sign in to the demo/ }).click();
+  await openLogin(page);
   await page.locator('#email').fill('analyst@company.com');
   await page.locator('#password').fill('password123');
   await page.locator('button[type=submit]').click();

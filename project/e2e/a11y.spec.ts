@@ -1,6 +1,6 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, Page, test } from '@playwright/test';
-import { openSection, SECTIONS, signIn } from './helpers';
+import { openLogin, openSection, SECTIONS, signIn } from './helpers';
 
 // WCAG 2.1 A/AA rules; serious and critical findings fail the test
 // waitMs: the landing page stamps APPROVED at 3.4 s (0.45 s animation); measuring contrast mid-animation flakes
@@ -14,7 +14,7 @@ async function audit(page: Page, waitMs = 1500) {
 test('landing page', async ({ page }) => { await page.goto('/'); await audit(page, 4500); });
 test('login page', async ({ page }) => {
   await page.goto('/');
-  await page.getByRole('button', { name: /^Sign in to the demo/ }).click();
+  await openLogin(page);
   await audit(page);
 });
 for (const s of SECTIONS) {

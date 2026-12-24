@@ -1,5 +1,5 @@
 import { expect, Page, Route, test } from '@playwright/test';
-import { openSection, SECTIONS, signIn, watchErrors } from './helpers';
+import { openLogin, openSection, SECTIONS, signIn, watchErrors } from './helpers';
 
 // What the user sees when the backend misbehaves. The API is intercepted after sign-in.
 const MODES = {
@@ -86,7 +86,7 @@ test('sign-in waits out a sleeping server instead of failing', async ({ page }) 
   let calls = 0;
   await page.route(/\/api\/auth\/login/, (r) => (++calls <= 2 ? r.abort('failed') : r.continue()));
   await page.goto('/');
-  await page.getByRole('button', { name: /^Sign in to the demo/ }).click();
+  await openLogin(page);
   await page.locator('#email').fill('admin@company.com');
   await page.locator('#password').fill('password123');
   await page.locator('button[type=submit]').click();

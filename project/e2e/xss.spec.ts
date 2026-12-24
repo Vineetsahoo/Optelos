@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { openSection, signIn } from './helpers';
+import { openLogin, openSection, signIn } from './helpers';
 
 // Hostile text in every user-facing string the API returns must be shown as text, never run.
 const PAYLOAD = '<img src=x onerror="window.__xss=1"><script>window.__xss=1</script>';
@@ -34,7 +34,7 @@ test('a name saved with markup is shown as text in the sidebar', async ({ page, 
   const email = `x${Date.now()}@e2e.test`;
   await request.post('http://localhost:8000/api/auth/register', { data: { email, name: PAYLOAD, password: 'password123' } });
   await page.goto('/');
-  await page.getByRole('button', { name: /^Sign in to the demo/ }).click();
+  await openLogin(page);
   await page.locator('#email').fill(email);
   await page.locator('#password').fill('password123');
   await page.locator('button[type=submit]').click();
@@ -44,7 +44,7 @@ test('a name saved with markup is shown as text in the sidebar', async ({ page, 
 
 test('the login form and URL cannot be used to inject script', async ({ page }) => {
   await page.goto('/?q=%3Cscript%3Ewindow.__xss%3D1%3C%2Fscript%3E#<img src=x onerror=window.__xss=1>');
-  await page.getByRole('button', { name: /^Sign in to the demo/ }).click();
+  await openLogin(page);
   await page.locator('#email').fill('"><img src=x onerror=window.__xss=1>@x.com');
   await page.locator('#password').fill("' OR 1=1 --");
   await page.locator('button[type=submit]').click();
