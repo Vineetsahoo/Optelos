@@ -93,7 +93,17 @@ def cpu_reply(values):
                                    "Values": [v] if v is not None else [], "StatusCode": "Complete"} for i, v in enumerate(values)]}
 
 
-def queue(session, region="us-east-1", instances=(), volumes=(), dbs=(), cpu=None):
+ACCOUNT = "123456789012"
+
+
+def optimizer_empty(session, region="us-east-1"):
+    """Compute Optimizer has no recommendations (the usual reply for an account that has not opted in is tested elsewhere)"""
+    co = session.stub("compute-optimizer", region)
+    co.add_response("get_ec2_instance_recommendations", {"instanceRecommendations": []}, {"accountIds": [ACCOUNT]})
+    co.add_response("get_ebs_volume_recommendations", {"volumeRecommendations": []}, {"accountIds": [ACCOUNT]})
+
+
+def queue(session, region="us-east-1", instances=(), volumes=(), dbs=(), cpu=None, optimizer=True):
     """Replies for one region. cpu lists the CPU average for each running instance, then each available database (None = no data)."""
     targets = sum(1 for i in instances if i["State"]["Name"] == "running") + sum(1 for d in dbs if d["DBInstanceStatus"] == "available")
     if targets:
@@ -101,6 +111,8 @@ def queue(session, region="us-east-1", instances=(), volumes=(), dbs=(), cpu=Non
     session.stub("ec2", region).add_response("describe_instances", {"Reservations": [{"Instances": list(instances)}]} if instances else {"Reservations": []}, {})
     session.stub("ec2", region).add_response("describe_volumes", {"Volumes": list(volumes)}, {})
     session.stub("rds", region).add_response("describe_db_instances", {"DBInstances": list(dbs)}, {})
+    if optimizer:
+        optimizer_empty(session, region)
 
 
 def sync(h, regions=("us-east-1",)):
@@ -160,6 +172,7 @@ def test_results_on_several_pages_are_all_read(admin, aws_session):
     ec2.add_response("describe_volumes", {"Volumes": []}, {})
     aws_session.stub("rds", "us-east-1").add_response("describe_db_instances", {"DBInstances": []}, {})
     aws_session.stub("cloudwatch", "us-east-1").add_response("get_metric_data", cpu_reply([None, None]), ANY_QUERY)
+    optimizer_empty(aws_session)
     assert sync(admin).json()["counts"]["ec2_instance"] == 2
 
 
@@ -186,6 +199,7 @@ def test_the_query_names_the_right_metric_dimension_and_window(admin, aws_sessio
         {"Id": "m1", "MetricStat": {"Metric": {"Namespace": "AWS/RDS", "MetricName": "CPUUtilization", "Dimensions": [{"Name": "DBInstanceIdentifier", "Value": "orders-db"}]},
                                     "Period": 14 * 86400, "Stat": "Average"}, "ReturnData": True}],
         "StartTime": ANY, "EndTime": ANY})
+    optimizer_empty(aws_session)
     assert sync(admin).status_code == 200
 
 
@@ -205,6 +219,7 @@ def test_more_than_500_resources_are_queried_in_batches(admin, aws_session):
     cw = session.stub("cloudwatch", "us-east-1")
     cw.add_response("get_metric_data", cpu_reply([10.0] * 500), ANY_QUERY)
     cw.add_response("get_metric_data", cpu_reply([99.0]), ANY_QUERY)
+    optimizer_empty(session)
     assert sync(admin).status_code == 200
     util = sorted(r["utilization"] for r in aws_rows(admin))
     assert util[-1] == 99.0 and util.count(10.0) == 500  # the 501st resource is the one in the second batch
