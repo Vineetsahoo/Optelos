@@ -87,6 +87,18 @@ class AwsConnectionRow(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime)
 
 
+class AwsCostCacheRow(Base):
+    """The last Cost Explorer answer for an organization's account. Cost Explorer bills per request, so the app reads this."""
+    __tablename__ = "aws_cost_cache"
+    org_id: Mapped[str] = mapped_column(String(64), ForeignKey("organizations.id"), primary_key=True)
+    period_start: Mapped[str] = mapped_column(String(10))
+    period_end: Mapped[str] = mapped_column(String(10))
+    total: Mapped[float] = mapped_column(Float)
+    currency: Mapped[str] = mapped_column(String(8))
+    by_service: Mapped[list] = mapped_column(JSONType, default=list)
+    fetched_at: Mapped[datetime] = mapped_column(DateTime)
+
+
 class LoginCounterRow(Base):
     """Attempts per sha256(key) inside a time window. The key hashes an address and/or email, so no email is stored."""
     __tablename__ = "login_counters"
