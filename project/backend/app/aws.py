@@ -1,10 +1,15 @@
 """Reaching a customer's AWS account: the role they create, and the STS call that proves it works.
 The server's own AWS credentials come from the environment (the SDK's usual chain) and are never stored by the app."""
+import hashlib
 import os
 import re
+from datetime import datetime, timezone
 
 import boto3
 from botocore.config import Config
+from botocore.exceptions import ClientError
+
+from app.models import CloudResource
 
 ROLE_ARN_RE = re.compile(r"^arn:aws:iam::\d{12}:role/[\w+=,.@/-]{1,512}$")
 
@@ -17,6 +22,72 @@ def principal_arn() -> str | None:
 def sts_client():
     return boto3.client("sts", region_name=os.getenv("AWS_REGION", "us-east-1"),
                         config=Config(connect_timeout=5, read_timeout=10, retries={"max_attempts": 2}))
+
+
+def assume_role(role_arn: str, external_id: str, org_id: str) -> dict:
+    return sts_client().assume_role(RoleArn=role_arn, RoleSessionName=f"optelos-{org_id}"[:64], ExternalId=external_id, DurationSeconds=900)
+
+
+def role_session(role_arn: str, external_id: str, org_id: str) -> boto3.Session:
+    """A session holding the temporary credentials of the customer's role. They live only in this object."""
+    c = assume_role(role_arn, external_id, org_id)["Credentials"]
+    return boto3.Session(aws_access_key_id=c["AccessKeyId"], aws_secret_access_key=c["SecretAccessKey"], aws_session_token=c["SessionToken"])
+
+
+class DiscoveryError(Exception):
+    def __init__(self, service: str):
+        self.service = service
+
+
+def _naive_utc(d: datetime) -> datetime:
+    return d.astimezone(timezone.utc).replace(tzinfo=None) if d.tzinfo else d
+
+
+def _tags(raw) -> tuple[str | None, list[str]]:
+    kv = [(t["Key"], t.get("Value", "")) for t in raw or [] if not t["Key"].startswith("aws:")]
+    name = next((v for k, v in kv if k == "Name" and v), None)
+    return name, [f"{k}={v}"[:128] for k, v in kv if k != "Name"][:20]
+
+
+def _paged(client, op: str, key: str, service: str):
+    try:
+        for page in client.get_paginator(op).paginate():
+            yield from page[key]
+    except ClientError:
+        raise DiscoveryError(service)
+
+
+def discover(session, regions: list[str], account_id: str, org_id: str) -> list[CloudResource]:
+    """Lists EC2 instances, EBS volumes and RDS instances. Cost and utilization are not known yet (later slices read Cost
+    Explorer and CloudWatch), so they are 0 and flagged in the metadata rather than guessed. Raises DiscoveryError."""
+    now, out = datetime.now(), []
+
+    def add(rid, region, name, kind, size, status, created, tags, meta):
+        # the row id mixes in the organization, so two organizations reaching one account never share a row
+        key = hashlib.sha256(f"{org_id}|{account_id}|{region}|{rid}".encode()).hexdigest()[:24]
+        out.append(CloudResource(id=f"aws-{key}", name=name or rid, type=kind, provider="aws", region=region, size=size, cost=0.0,
+                                 utilization=0.0, status=status, tags=tags, created_at=_naive_utc(created), last_modified=now,
+                                 metadata={**meta, "source": "aws", "aws_id": rid, "account_id": account_id,
+                                           "cost_known": False, "utilization_known": False}))
+
+    for region in regions:
+        ec2, rds = session.client("ec2", region_name=region), session.client("rds", region_name=region)
+        for res in _paged(ec2, "describe_instances", "Reservations", "EC2"):
+            for i in res["Instances"]:
+                if i["State"]["Name"] == "terminated":
+                    continue
+                name, tags = _tags(i.get("Tags"))
+                add(i["InstanceId"], region, name, "ec2_instance", i["InstanceType"], i["State"]["Name"], i["LaunchTime"], tags,
+                    {"instance_type": i["InstanceType"], "availability_zone": i["Placement"]["AvailabilityZone"]})
+        for v in _paged(ec2, "describe_volumes", "Volumes", "EC2"):
+            name, tags = _tags(v.get("Tags"))
+            att = next((a["InstanceId"] for a in v.get("Attachments", []) if a.get("InstanceId")), None)
+            add(v["VolumeId"], region, name, "ebs_volume", f"{v['Size']} GiB {v['VolumeType']}", v["State"], v["CreateTime"], tags,
+                {"attached_instance_id": att, "availability_zone": v["AvailabilityZone"], "size_gib": v["Size"], "volume_type": v["VolumeType"]})
+        for d in _paged(rds, "describe_db_instances", "DBInstances", "RDS"):
+            add(d["DBInstanceIdentifier"], region, d["DBInstanceIdentifier"], "rds_instance", d["DBInstanceClass"], d["DBInstanceStatus"],
+                d["InstanceCreateTime"], [], {"engine": d["Engine"], "multi_az": d.get("MultiAZ", False), "allocated_gib": d.get("AllocatedStorage")})
+    return out
 
 
 def role_template(principal: str, external_id: str) -> str:

@@ -1,13 +1,23 @@
+from datetime import datetime
+from typing import Annotated
+
 from botocore.exceptions import BotoCoreError, ClientError, NoCredentialsError
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from fastapi.concurrency import run_in_threadpool
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator
 
 from app import aws, repo
 from app.auth import require
 from app.models import User
+from app.realtime import manager
 
 router = APIRouter()
 NOT_CONFIGURED = "AWS access is not configured on this server"
+REFUSED = "AWS refused the role. Check the role ARN, and that its trust policy lists this external ID and the Optelos principal."
+
+
+def _denied(e: ClientError) -> bool:
+    return e.response["Error"]["Code"] in ("AccessDenied", "AccessDeniedException")
 
 
 class AwsConnectionIn(BaseModel):
@@ -52,8 +62,7 @@ def test_connection(user: User = Depends(require("manage_settings"))):
         raise HTTPException(503, NOT_CONFIGURED)
     expected = c["role_arn"].split(":")[4]
     try:
-        out = aws.sts_client().assume_role(RoleArn=c["role_arn"], RoleSessionName=f"optelos-{user.org_id}"[:64],
-                                           ExternalId=c["external_id"], DurationSeconds=900)
+        out = aws.assume_role(c["role_arn"], c["external_id"], user.org_id)
         account = out["AssumedRoleUser"]["Arn"].split(":")[4]  # the temporary credentials in `out` are never kept
         if account == expected:
             status, error = "connected", None
@@ -64,9 +73,7 @@ def test_connection(user: User = Depends(require("manage_settings"))):
     except ClientError as e:
         # AWS's own message names our principal, so store our wording only
         status, account = "failed", None
-        error = ("AWS refused the role. Check the role ARN, and that its trust policy lists this external ID and the Optelos principal."
-                 if e.response["Error"]["Code"] in ("AccessDenied", "AccessDeniedException") else
-                 f"AWS returned an error ({e.response['Error']['Code']}).")
+        error = REFUSED if _denied(e) else f"AWS returned an error ({e.response['Error']['Code']})."
     except BotoCoreError:
         raise HTTPException(502, "Could not reach AWS. Try again shortly.")
     repo.record_aws_test(user.org_id, status, account, error)
@@ -79,3 +86,42 @@ def delete_connection(user: User = Depends(require("manage_settings"))):
     repo.delete_aws_connection(user.org_id)
     repo.audit(user.org_id, "aws.disconnect", actor=user)
     return {"message": "AWS connection removed"}
+
+
+class AwsSyncIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    regions: list[Annotated[str, StringConstraints(pattern=r"^[a-z]{2}(-[a-z]+)+-\d$", max_length=32)]] = Field(min_length=1, max_length=5)
+
+
+@router.post("/api/aws/sync")
+async def sync_aws(body: AwsSyncIn, user: User = Depends(require("manage_settings"))):
+    """Reads EC2, EBS and RDS in the chosen regions and makes the inventory match. All or nothing: if any listing fails,
+    nothing is changed."""
+    c = repo.get_aws_connection(user.org_id)
+    if c is None:
+        raise HTTPException(404, "No AWS connection yet")
+    if c["status"] != "connected":
+        raise HTTPException(409, "Test the connection before syncing")
+    regions = list(dict.fromkeys(body.regions))
+
+    def read():
+        return aws.discover(aws.role_session(c["role_arn"], c["external_id"], user.org_id), regions, c["account_id"], user.org_id)
+    try:
+        found = await run_in_threadpool(read)
+    except NoCredentialsError:
+        raise HTTPException(503, NOT_CONFIGURED)
+    except aws.DiscoveryError as e:
+        raise HTTPException(502, f"AWS refused {e.service} access. Check the role's policy.")
+    except ClientError as e:  # the role could not be assumed any more
+        if _denied(e):
+            repo.record_aws_test(user.org_id, "failed", None, REFUSED)
+            raise HTTPException(502, REFUSED)
+        raise HTTPException(502, "AWS returned an error. Try again shortly.")
+    except BotoCoreError:
+        raise HTTPException(502, "Could not reach AWS. Try again shortly.")
+    result = repo.replace_aws_resources(user.org_id, regions, found)
+    counts = {k: sum(1 for r in found if r.type == k) for k in ("ec2_instance", "ebs_volume", "rds_instance")}
+    repo.audit(user.org_id, "aws.sync", actor=user, target=c["account_id"], detail={"regions": regions, "counts": counts, **result})
+    await manager.broadcast(user.org_id, {"type": "resource_sync_completed", "provider": "aws", "new_resources": result["added"],
+                                          "timestamp": datetime.now().isoformat()})
+    return {"regions": regions, "counts": counts, **result}
