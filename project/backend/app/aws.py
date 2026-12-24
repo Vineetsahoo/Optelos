@@ -3,7 +3,7 @@ The server's own AWS credentials come from the environment (the SDK's usual chai
 import hashlib
 import os
 import re
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 import boto3
 from botocore.config import Config
@@ -57,9 +57,38 @@ def _paged(client, op: str, key: str, service: str):
         raise DiscoveryError(service)
 
 
+UTILIZATION_DAYS = 14
+_METRIC_BATCH = 500  # GetMetricData accepts at most 500 queries a call
+
+
+def _fill_cpu(cw, targets: list, now: datetime) -> None:
+    """Sets utilization to the 14-day average CPU for each (resource, namespace, dimension, id). A resource with no
+    datapoints (stopped, brand new) stays unknown."""
+    for start in range(0, len(targets), _METRIC_BATCH):
+        batch = targets[start:start + _METRIC_BATCH]
+        queries = [{"Id": f"m{i}", "MetricStat": {"Metric": {"Namespace": ns, "MetricName": "CPUUtilization",
+                                                             "Dimensions": [{"Name": dim, "Value": rid}]},
+                                                  "Period": UTILIZATION_DAYS * 86400, "Stat": "Average"}, "ReturnData": True}
+                   for i, (_, ns, dim, rid) in enumerate(batch)]
+        values: dict[str, list[float]] = {}
+        try:
+            for page in cw.get_paginator("get_metric_data").paginate(MetricDataQueries=queries, StartTime=now - timedelta(days=UTILIZATION_DAYS),
+                                                                     EndTime=now):
+                for r in page["MetricDataResults"]:
+                    values.setdefault(r["Id"], []).extend(r["Values"])
+        except ClientError:
+            raise DiscoveryError("CloudWatch")
+        for i, (res, *_rest) in enumerate(batch):
+            if values.get(f"m{i}"):
+                res.utilization = round(sum(values[f"m{i}"]) / len(values[f"m{i}"]), 1)
+                res.metadata["utilization_known"] = True
+                res.metadata["utilization_days"] = UTILIZATION_DAYS
+
+
 def discover(session, regions: list[str], account_id: str, org_id: str) -> list[CloudResource]:
     """Lists EC2 instances, EBS volumes and RDS instances. Cost and utilization are not known yet (later slices read Cost
-    Explorer and CloudWatch), so they are 0 and flagged in the metadata rather than guessed. Raises DiscoveryError."""
+    Explorer), so cost is 0 and flagged in the metadata rather than guessed. Utilization is the 14-day average CPU from
+    CloudWatch for running instances and databases, and stays unknown where there is no data. Raises DiscoveryError."""
     now, out = datetime.now(), []
 
     def add(rid, region, name, kind, size, status, created, tags, meta):
@@ -72,6 +101,7 @@ def discover(session, regions: list[str], account_id: str, org_id: str) -> list[
 
     for region in regions:
         ec2, rds = session.client("ec2", region_name=region), session.client("rds", region_name=region)
+        targets = []
         for res in _paged(ec2, "describe_instances", "Reservations", "EC2"):
             for i in res["Instances"]:
                 if i["State"]["Name"] == "terminated":
@@ -79,6 +109,8 @@ def discover(session, regions: list[str], account_id: str, org_id: str) -> list[
                 name, tags = _tags(i.get("Tags"))
                 add(i["InstanceId"], region, name, "ec2_instance", i["InstanceType"], i["State"]["Name"], i["LaunchTime"], tags,
                     {"instance_type": i["InstanceType"], "availability_zone": i["Placement"]["AvailabilityZone"]})
+                if i["State"]["Name"] == "running":
+                    targets.append((out[-1], "AWS/EC2", "InstanceId", i["InstanceId"]))
         for v in _paged(ec2, "describe_volumes", "Volumes", "EC2"):
             name, tags = _tags(v.get("Tags"))
             att = next((a["InstanceId"] for a in v.get("Attachments", []) if a.get("InstanceId")), None)
@@ -87,6 +119,10 @@ def discover(session, regions: list[str], account_id: str, org_id: str) -> list[
         for d in _paged(rds, "describe_db_instances", "DBInstances", "RDS"):
             add(d["DBInstanceIdentifier"], region, d["DBInstanceIdentifier"], "rds_instance", d["DBInstanceClass"], d["DBInstanceStatus"],
                 d["InstanceCreateTime"], [], {"engine": d["Engine"], "multi_az": d.get("MultiAZ", False), "allocated_gib": d.get("AllocatedStorage")})
+            if d["DBInstanceStatus"] == "available":
+                targets.append((out[-1], "AWS/RDS", "DBInstanceIdentifier", d["DBInstanceIdentifier"]))
+        if targets:
+            _fill_cpu(session.client("cloudwatch", region_name=region), targets, now)
     return out
 
 
