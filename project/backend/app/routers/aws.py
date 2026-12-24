@@ -1,4 +1,6 @@
-from datetime import datetime
+import math
+import os
+from datetime import datetime, timedelta, timezone
 from typing import Annotated
 
 from botocore.exceptions import BotoCoreError, ClientError, NoCredentialsError
@@ -88,6 +90,25 @@ def delete_connection(user: User = Depends(require("manage_settings"))):
     return {"message": "AWS connection removed"}
 
 
+async def _call_aws(org_id: str, fn):
+    """Runs a blocking AWS read off the event loop and turns AWS failures into messages an admin can act on."""
+    try:
+        return await run_in_threadpool(fn)
+    except NoCredentialsError:
+        raise HTTPException(503, NOT_CONFIGURED)
+    except aws.DiscoveryError as e:
+        raise HTTPException(502, f"AWS refused {e.service} access. Check the role's policy.{e.hint}")
+    except aws.AwsDataError as e:
+        raise HTTPException(502, str(e))
+    except ClientError as e:  # the role could not be assumed any more
+        if _denied(e):
+            repo.record_aws_test(org_id, "failed", None, REFUSED)
+            raise HTTPException(502, REFUSED)
+        raise HTTPException(502, "AWS returned an error. Try again shortly.")
+    except BotoCoreError:
+        raise HTTPException(502, "Could not reach AWS. Try again shortly.")
+
+
 class AwsSyncIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
     regions: list[Annotated[str, StringConstraints(pattern=r"^[a-z]{2}(-[a-z]+)+-\d$", max_length=32)]] = Field(min_length=1, max_length=5)
@@ -106,22 +127,38 @@ async def sync_aws(body: AwsSyncIn, user: User = Depends(require("manage_setting
 
     def read():
         return aws.discover(aws.role_session(c["role_arn"], c["external_id"], user.org_id), regions, c["account_id"], user.org_id)
-    try:
-        found = await run_in_threadpool(read)
-    except NoCredentialsError:
-        raise HTTPException(503, NOT_CONFIGURED)
-    except aws.DiscoveryError as e:
-        raise HTTPException(502, f"AWS refused {e.service} access. Check the role's policy.")
-    except ClientError as e:  # the role could not be assumed any more
-        if _denied(e):
-            repo.record_aws_test(user.org_id, "failed", None, REFUSED)
-            raise HTTPException(502, REFUSED)
-        raise HTTPException(502, "AWS returned an error. Try again shortly.")
-    except BotoCoreError:
-        raise HTTPException(502, "Could not reach AWS. Try again shortly.")
+    found = await _call_aws(user.org_id, read)
     result = repo.replace_aws_resources(user.org_id, regions, found)
     counts = {k: sum(1 for r in found if r.type == k) for k in ("ec2_instance", "ebs_volume", "rds_instance")}
     repo.audit(user.org_id, "aws.sync", actor=user, target=c["account_id"], detail={"regions": regions, "counts": counts, **result})
     await manager.broadcast(user.org_id, {"type": "resource_sync_completed", "provider": "aws", "new_resources": result["added"],
                                           "timestamp": datetime.now().isoformat()})
     return {"regions": regions, "counts": counts, **result}
+
+
+@router.get("/api/aws/costs")
+def get_costs(user: User = Depends(require("view_dashboard"))):
+    """The cached answer, or null before the first refresh. Never calls AWS."""
+    return {"cost": repo.get_aws_costs(user.org_id)}
+
+
+@router.post("/api/aws/costs/refresh")
+async def refresh_costs(user: User = Depends(require("manage_settings"))):
+    """Reads Cost Explorer once (AWS bills each request) and caches it. Refused for COST_MIN_REFRESH_HOURS (default 6)
+    after the last refresh. shortcut: two simultaneous refreshes can both pass the check; the cost is one extra request."""
+    c = repo.get_aws_connection(user.org_id)
+    if c is None:
+        raise HTTPException(404, "No AWS connection yet")
+    if c["status"] != "connected":
+        raise HTTPException(409, "Test the connection before refreshing costs")
+    cached = repo.get_aws_costs(user.org_id)
+    if cached:
+        wait = datetime.fromisoformat(cached["fetched_at"]) + timedelta(hours=float(os.getenv("COST_MIN_REFRESH_HOURS", "6"))) - datetime.now()
+        if wait.total_seconds() > 0:
+            raise HTTPException(429, "Cost data was refreshed recently. Cost Explorer bills per request, so try again later.",
+                                headers={"Retry-After": str(math.ceil(wait.total_seconds()))})
+    fresh = await _call_aws(user.org_id, lambda: aws.fetch_costs(aws.role_session(c["role_arn"], c["external_id"], user.org_id),
+                                                                  datetime.now(timezone.utc).date()))
+    repo.save_aws_costs(user.org_id, fresh)
+    repo.audit(user.org_id, "aws.costs_refresh", actor=user, target=c["account_id"], detail={"total": fresh["total"], "currency": fresh["currency"]})
+    return {"cost": repo.get_aws_costs(user.org_id)}

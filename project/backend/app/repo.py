@@ -421,6 +421,7 @@ def save_aws_connection(org_id: str, role_arn: Optional[str]) -> dict:
             s.add(r)
         if role_arn is not None and role_arn != r.role_arn:
             r.role_arn, r.status, r.account_id, r.error, r.last_checked_at = role_arn, "pending", None, None, None
+            s.execute(delete(orm.AwsCostCacheRow).where(orm.AwsCostCacheRow.org_id == org_id))  # costs of the old account
         return _aws_dict(r)
 
 
@@ -433,6 +434,7 @@ def record_aws_test(org_id: str, status: str, account_id: Optional[str], error: 
 
 def delete_aws_connection(org_id: str) -> None:
     with session_scope() as s:
+        s.execute(delete(orm.AwsCostCacheRow).where(orm.AwsCostCacheRow.org_id == org_id))
         s.execute(delete(orm.AwsConnectionRow).where(orm.AwsConnectionRow.org_id == org_id))
 
 
@@ -457,3 +459,18 @@ def replace_aws_resources(org_id: str, regions: List[str], found: List[CloudReso
                     setattr(row, k, v)
                 updated += 1
         return {"added": added, "updated": updated, "removed": len(removed)}
+
+
+def get_aws_costs(org_id: str) -> Optional[dict]:
+    with session_scope() as s:
+        r = s.get(orm.AwsCostCacheRow, org_id)
+        return None if r is None else {"period_start": r.period_start, "period_end": r.period_end, "total": r.total, "currency": r.currency,
+                                       "by_service": r.by_service, "fetched_at": r.fetched_at.isoformat()}
+
+
+def save_aws_costs(org_id: str, c: dict) -> None:
+    with session_scope() as s:
+        r = s.get(orm.AwsCostCacheRow, org_id) or orm.AwsCostCacheRow(org_id=org_id)
+        r.period_start, r.period_end, r.total, r.currency, r.by_service, r.fetched_at = (
+            c["period_start"], c["period_end"], c["total"], c["currency"], c["by_service"], datetime.now())
+        s.add(r)

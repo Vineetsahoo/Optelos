@@ -35,8 +35,38 @@ def role_session(role_arn: str, external_id: str, org_id: str) -> boto3.Session:
 
 
 class DiscoveryError(Exception):
-    def __init__(self, service: str):
-        self.service = service
+    def __init__(self, service: str, hint: str = ""):
+        self.service, self.hint = service, hint
+
+
+class AwsDataError(Exception):
+    """AWS answered, but not with something the app can use. The message is safe to show."""
+
+
+def fetch_costs(session, today) -> dict:
+    """Unblended cost by service for the 30 days before `today` (UTC date), summed across calendar months. One Cost
+    Explorer request per page, and each request is billed, so callers cache the result."""
+    window = {"Start": (today - timedelta(days=30)).isoformat(), "End": today.isoformat()}
+    ce, totals, units, token = session.client("ce", region_name="us-east-1"), {}, set(), None
+    try:
+        while True:
+            kw = {"TimePeriod": window, "Granularity": "MONTHLY", "Metrics": ["UnblendedCost"], "GroupBy": [{"Type": "DIMENSION", "Key": "SERVICE"}]}
+            page = ce.get_cost_and_usage(**kw, **({"NextPageToken": token} if token else {}))
+            for period in page["ResultsByTime"]:
+                for g in period["Groups"]:
+                    m = g["Metrics"]["UnblendedCost"]
+                    units.add(m["Unit"])
+                    totals[g["Keys"][0]] = totals.get(g["Keys"][0], 0.0) + float(m["Amount"])
+            token = page.get("NextPageToken")
+            if not token:
+                break
+    except ClientError:
+        raise DiscoveryError("Cost Explorer", " Also check that Cost Explorer is turned on in the account.")
+    if len(units) > 1:
+        raise AwsDataError("This account is billed in more than one currency, which Optelos cannot add together yet.")
+    rows = sorted(({"service": k, "amount": round(v, 2)} for k, v in totals.items() if round(v, 2) != 0), key=lambda r: (-r["amount"], r["service"]))
+    return {"period_start": window["Start"], "period_end": window["End"], "currency": next(iter(units), "USD"),
+            "total": round(sum(r["amount"] for r in rows), 2), "by_service": rows}
 
 
 def _naive_utc(d: datetime) -> datetime:
