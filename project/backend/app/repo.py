@@ -434,3 +434,26 @@ def record_aws_test(org_id: str, status: str, account_id: Optional[str], error: 
 def delete_aws_connection(org_id: str) -> None:
     with session_scope() as s:
         s.execute(delete(orm.AwsConnectionRow).where(orm.AwsConnectionRow.org_id == org_id))
+
+
+def replace_aws_resources(org_id: str, regions: List[str], found: List[CloudResource]) -> dict:
+    """Makes this organization's discovered AWS rows (ids starting aws-) in these regions equal to `found`, in one
+    transaction. Sample rows and other regions are not touched."""
+    R = orm.ResourceRow
+    with session_scope() as s:
+        have = {r.id: r for r in s.scalars(select(R).where(R.org_id == org_id, R.id.like("aws-%"), R.region.in_(regions)))}
+        keep = {r.id for r in found}
+        removed = [i for i in have if i not in keep]
+        if removed:
+            s.execute(delete(R).where(R.org_id == org_id, R.id.in_(removed)))
+        added = updated = 0
+        for r in found:
+            row = have.get(r.id)
+            if row is None:
+                s.add(_to_row(R, r, {"metadata": "meta"}, org_id))
+                added += 1
+            else:
+                for k, v in (("name", r.name), ("size", r.size), ("status", r.status), ("tags", r.tags), ("meta", r.metadata), ("last_modified", r.last_modified)):
+                    setattr(row, k, v)
+                updated += 1
+        return {"added": added, "updated": updated, "removed": len(removed)}
