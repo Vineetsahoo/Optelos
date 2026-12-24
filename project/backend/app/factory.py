@@ -9,6 +9,7 @@ import asyncio, logging, os, uuid
 from app.auth import cookies_enabled, COOKIE_NAME, allowed_origins
 from app.seed import init_db
 from app.realtime import generate_periodic_alerts
+from app.awssync import auto_sync_loop
 from app.routers import system, auth, resources, recommendations, executions, alerts, analytics, providers, playbooks, dashboard, users, audit, ws, aws
 
 # Set up logging
@@ -20,10 +21,12 @@ logger = logging.getLogger(__name__)
 async def lifespan(app: FastAPI):
     # Startup
     alerts_task = asyncio.create_task(generate_periodic_alerts())  # keep a reference or it can be garbage collected
+    sync_task = asyncio.create_task(auto_sync_loop())  # does nothing unless AWS_AUTO_SYNC_HOURS is set
     logger.info("AI Cloud Cost Optimizer API started successfully")
     yield
     # Shutdown
     alerts_task.cancel()
+    sync_task.cancel()
     logger.info("AI Cloud Cost Optimizer API shutting down")
 
 app = FastAPI(

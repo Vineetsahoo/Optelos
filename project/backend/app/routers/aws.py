@@ -8,18 +8,13 @@ from fastapi import APIRouter, Depends, HTTPException
 from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator
 
-from app import aws, repo
+from app import aws, awssync, repo
 from app.auth import require
 from app.models import User
 from app.realtime import manager
 
 router = APIRouter()
-NOT_CONFIGURED = "AWS access is not configured on this server"
-REFUSED = "AWS refused the role. Check the role ARN, and that its trust policy lists this external ID and the Optelos principal."
-
-
-def _denied(e: ClientError) -> bool:
-    return e.response["Error"]["Code"] in ("AccessDenied", "AccessDeniedException")
+NOT_CONFIGURED, REFUSED, _denied = aws.NOT_CONFIGURED, aws.REFUSED, awssync.denied
 
 
 class AwsConnectionIn(BaseModel):
@@ -90,23 +85,17 @@ def delete_connection(user: User = Depends(require("manage_settings"))):
     return {"message": "AWS connection removed"}
 
 
-async def _call_aws(org_id: str, fn):
+async def _call_aws(org_id: str, fn, on_fail=None):
     """Runs a blocking AWS read off the event loop and turns AWS failures into messages an admin can act on."""
     try:
         return await run_in_threadpool(fn)
-    except NoCredentialsError:
-        raise HTTPException(503, NOT_CONFIGURED)
-    except aws.DiscoveryError as e:
-        raise HTTPException(502, f"AWS refused {e.service} access. Check the role's policy.{e.hint}")
-    except aws.AwsDataError as e:
-        raise HTTPException(502, str(e))
-    except ClientError as e:  # the role could not be assumed any more
-        if _denied(e):
-            repo.record_aws_test(org_id, "failed", None, REFUSED)
-            raise HTTPException(502, REFUSED)
-        raise HTTPException(502, "AWS returned an error. Try again shortly.")
-    except BotoCoreError:
-        raise HTTPException(502, "Could not reach AWS. Try again shortly.")
+    except Exception as e:
+        known = awssync.failure(org_id, e)
+        if known is None:
+            raise
+        if on_fail:
+            on_fail(known[1])
+        raise HTTPException(*known)
 
 
 class AwsSyncIn(BaseModel):
@@ -125,15 +114,11 @@ async def sync_aws(body: AwsSyncIn, user: User = Depends(require("manage_setting
         raise HTTPException(409, "Test the connection before syncing")
     regions = list(dict.fromkeys(body.regions))
 
-    def read():
-        return aws.discover(aws.role_session(c["role_arn"], c["external_id"], user.org_id), regions, c["account_id"], user.org_id)
-    found = await _call_aws(user.org_id, read)
-    result = repo.replace_aws_resources(user.org_id, regions, found)
-    counts = {k: sum(1 for r in found if r.type == k) for k in ("ec2_instance", "ebs_volume", "rds_instance")}
-    repo.audit(user.org_id, "aws.sync", actor=user, target=c["account_id"], detail={"regions": regions, "counts": counts, **result})
-    await manager.broadcast(user.org_id, {"type": "resource_sync_completed", "provider": "aws", "new_resources": result["added"],
+    out = await _call_aws(user.org_id, lambda: awssync.sync_org(user.org_id, regions, user),
+                          on_fail=lambda text: repo.record_aws_sync(user.org_id, "failed", text))
+    await manager.broadcast(user.org_id, {"type": "resource_sync_completed", "provider": "aws", "new_resources": out["added"],
                                           "timestamp": datetime.now().isoformat()})
-    return {"regions": regions, "counts": counts, **result}
+    return out
 
 
 @router.get("/api/aws/costs")
