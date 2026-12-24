@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { openSection, SECTIONS, signIn, watchErrors } from './helpers';
+import { openLogin, openSection, SECTIONS, signIn, watchErrors } from './helpers';
 
 test('landing page, sign in with a demo account and every section loads without errors', async ({ page }) => {
   const errors = watchErrors(page);
@@ -19,7 +19,7 @@ test('landing page, sign in with a demo account and every section loads without 
 
 test('wrong password shows an error and stays on the form', async ({ page }) => {
   await page.goto('/');
-  await page.getByRole('button', { name: /^Sign in to the demo/ }).click();
+  await openLogin(page);
   await page.locator('#email').fill('admin@company.com');
   await page.locator('#password').fill('wrong-password');
   await page.locator('button[type=submit]').click();
@@ -39,7 +39,7 @@ test('a viewer sees the app but is refused write actions by the server', async (
   const reg = await request.post('http://localhost:8000/api/auth/register', { data: { email: `v${Date.now()}@e2e.test`, name: 'Viewer', password: 'password123' } });
   const email = (await reg.json()).email;
   await page.goto('/');
-  await page.getByRole('button', { name: /^Sign in to the demo/ }).click();
+  await openLogin(page);
   await page.locator('#email').fill(email);
   await page.locator('#password').fill('password123');
   await page.locator('button[type=submit]').click();

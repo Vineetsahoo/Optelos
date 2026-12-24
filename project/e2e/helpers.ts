@@ -2,9 +2,25 @@ import { expect, Page } from '@playwright/test';
 
 export const SECTIONS = ['Overview', 'Cloud inventory', 'Recommendations', 'Optimizations', 'Playbooks', 'Monitoring', 'Analytics', 'Settings'];
 
+/** Opens the sign-in form from the landing page. One CI run lost this click (the form never appeared in 45 s, 1 of 92 tests,
+ *  not reproducible in 40 local repeats), so a click that has had 5 s and shown nothing is made once more. */
+export async function openLogin(page: Page) {
+  const form = page.locator('#email');
+  for (let attempt = 0; attempt < 3; attempt++) {
+    await page.getByRole('button', { name: /^Sign in to the demo/ }).click();
+    try {
+      await form.waitFor({ state: 'visible', timeout: 5_000 });
+      return;
+    } catch {
+      /* click again */
+    }
+  }
+  await expect(form).toBeVisible();
+}
+
 export async function signIn(page: Page, email = 'admin@company.com') {
   await page.goto('/');
-  await page.getByRole('button', { name: /^Sign in to the demo/ }).click();
+  await openLogin(page);
   await page.locator('#email').fill(email);
   await page.locator('#password').fill('password123');
   await page.locator('button[type=submit]').click();

@@ -1,5 +1,5 @@
 import { expect, Page, test } from '@playwright/test';
-import { openSection, SECTIONS, signIn } from './helpers';
+import { openLogin, openSection, SECTIONS, signIn } from './helpers';
 
 const WIDTHS = [320, 375, 768, 1024, 1440, 1920];
 const overflow = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
@@ -10,7 +10,7 @@ for (const w of WIDTHS) {
     await page.goto('/');
     await page.waitForTimeout(1200);
     expect(await overflow(page), 'landing').toBeLessThanOrEqual(1);
-    await page.getByRole('button', { name: /^Sign in to the demo/ }).click();
+    await openLogin(page);
     await page.waitForTimeout(900);
     expect(await overflow(page), 'login').toBeLessThanOrEqual(1);
     await page.locator('#email').fill('admin@company.com');

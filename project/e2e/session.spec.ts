@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { signIn } from './helpers';
+import { openLogin, signIn } from './helpers';
 
 const API = 'http://localhost:8000/api';
 
@@ -17,7 +17,7 @@ test('an ended session returns to sign-in with a reason, once', async ({ page })
 test('a throttled sign-in says how long to wait', async ({ page }) => {
   await page.route(`${API}/auth/login`, (route) => route.fulfill({ status: 429, headers: { 'Retry-After': '30', 'Access-Control-Expose-Headers': 'Retry-After', 'Access-Control-Allow-Origin': '*' }, json: { detail: 'Too many attempts. Wait a minute and try again.' } }));
   await page.goto('/');
-  await page.getByRole('button', { name: /^Sign in to the demo/ }).click();
+  await openLogin(page);
   await page.locator('#email').fill('admin@company.com');
   await page.locator('#password').fill('password123');
   await page.locator('button[type=submit]').click();
