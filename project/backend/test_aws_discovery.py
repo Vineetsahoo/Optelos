@@ -4,7 +4,7 @@ import datetime as dt
 
 import boto3
 import pytest
-from botocore.stub import Stubber
+from botocore.stub import ANY, Stubber
 from fastapi.testclient import TestClient
 
 from app import aws, repo
@@ -17,6 +17,7 @@ client = TestClient(app, raise_server_exceptions=False)
 ROLE = "arn:aws:iam::123456789012:role/OptelosReadOnly"
 PASSWORD = "aws-org-password-1"
 T0 = dt.datetime(2026, 3, 1, 10, 0, tzinfo=dt.timezone.utc)
+ANY_QUERY = {"MetricDataQueries": ANY, "StartTime": ANY, "EndTime": ANY}
 
 
 class FakeSession:
@@ -87,7 +88,16 @@ def database(name="orders-db", cls="db.m5.large"):
             "MultiAZ": True, "AllocatedStorage": 200, "InstanceCreateTime": T0}
 
 
-def queue(session, region="us-east-1", instances=(), volumes=(), dbs=()):
+def cpu_reply(values):
+    return {"MetricDataResults": [{"Id": f"m{i}", "Label": "CPUUtilization", "Timestamps": [T0] if v is not None else [],
+                                   "Values": [v] if v is not None else [], "StatusCode": "Complete"} for i, v in enumerate(values)]}
+
+
+def queue(session, region="us-east-1", instances=(), volumes=(), dbs=(), cpu=None):
+    """Replies for one region. cpu lists the CPU average for each running instance, then each available database (None = no data)."""
+    targets = sum(1 for i in instances if i["State"]["Name"] == "running") + sum(1 for d in dbs if d["DBInstanceStatus"] == "available")
+    if targets:
+        session.stub("cloudwatch", region).add_response("get_metric_data", cpu_reply(cpu if cpu is not None else [None] * targets), ANY_QUERY)
     session.stub("ec2", region).add_response("describe_instances", {"Reservations": [{"Instances": list(instances)}]} if instances else {"Reservations": []}, {})
     session.stub("ec2", region).add_response("describe_volumes", {"Volumes": list(volumes)}, {})
     session.stub("rds", region).add_response("describe_db_instances", {"DBInstances": list(dbs)}, {})
@@ -149,7 +159,67 @@ def test_results_on_several_pages_are_all_read(admin, aws_session):
     ec2.add_response("describe_instances", {"Reservations": [{"Instances": [instance("i-0p2")]}]}, {"NextToken": "page2"})
     ec2.add_response("describe_volumes", {"Volumes": []}, {})
     aws_session.stub("rds", "us-east-1").add_response("describe_db_instances", {"DBInstances": []}, {})
+    aws_session.stub("cloudwatch", "us-east-1").add_response("get_metric_data", cpu_reply([None, None]), ANY_QUERY)
     assert sync(admin).json()["counts"]["ec2_instance"] == 2
+
+
+# --- utilization from CloudWatch ----------------------------------------------------------------
+def test_running_instances_and_available_databases_get_their_14_day_average_cpu(admin, aws_session):
+    queue(aws_session, instances=[instance(), instance("i-0stop", state="stopped")], volumes=[volume()], dbs=[database()], cpu=[12.34, 55.57])
+    sync(admin)
+    by = {x["metadata"]["aws_id"]: x for x in aws_rows(admin)}
+    assert by["i-0aaa"]["utilization"] == 12.3 and by["i-0aaa"]["metadata"]["utilization_known"] is True
+    assert by["i-0aaa"]["metadata"]["utilization_days"] == 14
+    assert by["orders-db"]["utilization"] == 55.6
+    assert by["i-0stop"]["utilization"] == 0 and by["i-0stop"]["metadata"]["utilization_known"] is False  # not asked: it has no CPU
+    assert by["vol-0aaa"]["metadata"]["utilization_known"] is False
+
+
+def test_the_query_names_the_right_metric_dimension_and_window(admin, aws_session):
+    aws_session.stub("ec2", "us-east-1").add_response("describe_instances", {"Reservations": [{"Instances": [instance()]}]}, {})
+    aws_session.stub("ec2", "us-east-1").add_response("describe_volumes", {"Volumes": []}, {})
+    aws_session.stub("rds", "us-east-1").add_response("describe_db_instances", {"DBInstances": [database()]}, {})
+    cw = aws_session.stub("cloudwatch", "us-east-1")
+    cw.add_response("get_metric_data", cpu_reply([1.0, 2.0]), {"MetricDataQueries": [
+        {"Id": "m0", "MetricStat": {"Metric": {"Namespace": "AWS/EC2", "MetricName": "CPUUtilization", "Dimensions": [{"Name": "InstanceId", "Value": "i-0aaa"}]},
+                                    "Period": 14 * 86400, "Stat": "Average"}, "ReturnData": True},
+        {"Id": "m1", "MetricStat": {"Metric": {"Namespace": "AWS/RDS", "MetricName": "CPUUtilization", "Dimensions": [{"Name": "DBInstanceIdentifier", "Value": "orders-db"}]},
+                                    "Period": 14 * 86400, "Stat": "Average"}, "ReturnData": True}],
+        "StartTime": ANY, "EndTime": ANY})
+    assert sync(admin).status_code == 200
+
+
+def test_a_resource_with_no_datapoints_stays_unknown_not_zero_percent(admin, aws_session):
+    queue(aws_session, instances=[instance()], cpu=[None])
+    sync(admin)
+    r = aws_rows(admin)[0]
+    assert r["utilization"] == 0 and r["metadata"]["utilization_known"] is False
+
+
+def test_more_than_500_resources_are_queried_in_batches(admin, aws_session):
+    many = [instance(f"i-{n:06d}") for n in range(501)]
+    session = aws_session
+    session.stub("ec2", "us-east-1").add_response("describe_instances", {"Reservations": [{"Instances": many}]}, {})
+    session.stub("ec2", "us-east-1").add_response("describe_volumes", {"Volumes": []}, {})
+    session.stub("rds", "us-east-1").add_response("describe_db_instances", {"DBInstances": []}, {})
+    cw = session.stub("cloudwatch", "us-east-1")
+    cw.add_response("get_metric_data", cpu_reply([10.0] * 500), ANY_QUERY)
+    cw.add_response("get_metric_data", cpu_reply([99.0]), ANY_QUERY)
+    assert sync(admin).status_code == 200
+    util = sorted(r["utilization"] for r in aws_rows(admin))
+    assert util[-1] == 99.0 and util.count(10.0) == 500  # the 501st resource is the one in the second batch
+
+
+def test_a_refused_cloudwatch_changes_nothing(admin, aws_session):
+    queue(aws_session, instances=[instance()], cpu=[5.0])
+    sync(admin)
+    aws_session.stub("ec2", "us-east-1").add_response("describe_instances", {"Reservations": [{"Instances": [instance("i-0new")]}]}, {})
+    aws_session.stub("ec2", "us-east-1").add_response("describe_volumes", {"Volumes": []}, {})
+    aws_session.stub("rds", "us-east-1").add_response("describe_db_instances", {"DBInstances": []}, {})
+    aws_session.stub("cloudwatch", "us-east-1").add_client_error("get_metric_data", "AccessDenied", "not authorized to perform cloudwatch:GetMetricData")
+    r = sync(admin)
+    assert r.status_code == 502 and "CloudWatch" in r.json()["detail"] and "not authorized" not in r.text
+    assert [x["metadata"]["aws_id"] for x in aws_rows(admin)] == ["i-0aaa"]
 
 
 # --- repeating a sync ---------------------------------------------------------------------------
