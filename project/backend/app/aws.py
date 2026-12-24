@@ -11,6 +11,8 @@ from botocore.exceptions import ClientError
 
 from app.models import CloudResource
 
+NOT_CONFIGURED = "AWS access is not configured on this server"
+REFUSED = "AWS refused the role. Check the role ARN, and that its trust policy lists this external ID and the Optelos principal."
 ROLE_ARN_RE = re.compile(r"^arn:aws:iam::\d{12}:role/[\w+=,.@/-]{1,512}$")
 
 

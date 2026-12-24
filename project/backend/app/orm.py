@@ -85,6 +85,12 @@ class AwsConnectionRow(Base):
     last_checked_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
     error: Mapped[Optional[str]] = mapped_column(String(300), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime)
+    sync_regions: Mapped[Optional[str]] = mapped_column(String(200), nullable=True)  # comma separated; set by the last good sync
+    last_sync_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)  # end of the last attempt, good or not
+    last_sync_status: Mapped[Optional[str]] = mapped_column(String(16), nullable=True)  # ok | failed
+    last_sync_error: Mapped[Optional[str]] = mapped_column(String(300), nullable=True)
+    last_sync_summary: Mapped[Optional[dict]] = mapped_column(JSONType, nullable=True)  # of the last good sync
+    sync_claimed_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)  # a scheduled sync is running
 
 
 class AwsCostCacheRow(Base):

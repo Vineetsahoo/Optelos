@@ -402,7 +402,10 @@ def disconnect_provider(org_id: str, provider: str) -> None:
 # --- AWS connection (one per organization) ------------------------------------------------------
 def _aws_dict(r: orm.AwsConnectionRow) -> dict:
     return {"role_arn": r.role_arn, "external_id": r.external_id, "status": r.status, "account_id": r.account_id,
-            "last_checked_at": r.last_checked_at.isoformat() if r.last_checked_at else None, "error": r.error}
+            "last_checked_at": r.last_checked_at.isoformat() if r.last_checked_at else None, "error": r.error,
+            "sync_regions": r.sync_regions.split(",") if r.sync_regions else None,
+            "last_sync_at": r.last_sync_at.isoformat() if r.last_sync_at else None, "last_sync_status": r.last_sync_status,
+            "last_sync_error": r.last_sync_error, "last_sync_summary": r.last_sync_summary}
 
 
 def get_aws_connection(org_id: str) -> Optional[dict]:
@@ -422,6 +425,7 @@ def save_aws_connection(org_id: str, role_arn: Optional[str]) -> dict:
         if role_arn is not None and role_arn != r.role_arn:
             r.role_arn, r.status, r.account_id, r.error, r.last_checked_at = role_arn, "pending", None, None, None
             s.execute(delete(orm.AwsCostCacheRow).where(orm.AwsCostCacheRow.org_id == org_id))  # costs of the old account
+            r.sync_regions = r.last_sync_at = r.last_sync_status = r.last_sync_error = r.last_sync_summary = r.sync_claimed_at = None
         return _aws_dict(r)
 
 
@@ -474,3 +478,35 @@ def save_aws_costs(org_id: str, c: dict) -> None:
         r.period_start, r.period_end, r.total, r.currency, r.by_service, r.fetched_at = (
             c["period_start"], c["period_end"], c["total"], c["currency"], c["by_service"], datetime.now())
         s.add(r)
+
+
+def record_aws_sync(org_id: str, status: str, error: Optional[str] = None, regions: Optional[List[str]] = None, summary: Optional[dict] = None) -> None:
+    """Ends a sync attempt. A good one also saves the regions to re-sync and the summary; a failed one keeps the last good ones."""
+    with session_scope() as s:
+        r = s.get(orm.AwsConnectionRow, org_id)
+        if r is None:
+            return
+        r.last_sync_at, r.last_sync_status, r.last_sync_error, r.sync_claimed_at = datetime.now(), status, error, None
+        if status == "ok":
+            r.sync_regions, r.last_sync_summary = ",".join(regions or []), summary
+
+
+SYNC_CLAIM_EXPIRES = timedelta(minutes=15)
+
+
+def _due(org_id: Optional[str], cutoff: datetime):
+    T = orm.AwsConnectionRow
+    cond = [T.status == "connected", T.sync_regions.is_not(None), T.last_sync_at < cutoff,
+            (T.sync_claimed_at.is_(None)) | (T.sync_claimed_at < datetime.now() - SYNC_CLAIM_EXPIRES)]
+    return cond + ([T.org_id == org_id] if org_id else [])
+
+
+def due_aws_syncs(cutoff: datetime) -> List[str]:
+    with session_scope() as s:
+        return list(s.scalars(select(orm.AwsConnectionRow.org_id).where(*_due(None, cutoff)).order_by(orm.AwsConnectionRow.org_id)))
+
+
+def claim_aws_sync(org_id: str, cutoff: datetime) -> bool:
+    """One atomic update that only one process can win, so a scheduled sync of an organization never runs twice at once."""
+    with session_scope() as s:
+        return s.execute(update(orm.AwsConnectionRow).where(*_due(org_id, cutoff)).values(sync_claimed_at=datetime.now())).rowcount == 1
