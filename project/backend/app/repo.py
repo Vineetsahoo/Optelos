@@ -300,6 +300,30 @@ def add_recommendation(org_id: str, r: AIRecommendation) -> None:
         s.add(_to_row(orm.RecommendationRow, r, None, org_id))
 
 
+def replace_generated_recommendations(org_id: str, recs: List[AIRecommendation]) -> dict:
+    """Makes this organization's pending generated recommendations (ids starting rec-auto-) equal to `recs`, in one
+    transaction. Applied or otherwise decided ones, and recommendations that were not generated, are never touched."""
+    R = orm.RecommendationRow
+    with session_scope() as s:
+        have = {r.id: r for r in s.scalars(select(R).where(R.org_id == org_id, R.id.like("rec-auto-%")))}
+        keep = {r.id for r in recs}
+        gone = [i for i, r in have.items() if r.status == "pending" and i not in keep]
+        if gone:
+            s.execute(delete(R).where(R.org_id == org_id, R.id.in_(gone)))
+        added, updated = [], 0
+        for r in recs:
+            row = have.get(r.id)
+            if row is None:
+                s.add(_to_row(R, r, None, org_id))
+                added.append(r)
+            elif row.status == "pending":
+                for k, v in r.model_dump().items():
+                    if k not in ("id", "created_at", "status"):
+                        setattr(row, k, v)
+                updated += 1
+        return {"added": added, "updated": updated, "removed": len(gone)}
+
+
 def claim_recommendation(org_id: str, rec_id: str) -> bool:
     """pending -> applied in one statement; of several simultaneous callers exactly one gets True"""
     with session_scope() as s:

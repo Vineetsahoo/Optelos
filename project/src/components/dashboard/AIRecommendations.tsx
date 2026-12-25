@@ -21,6 +21,7 @@ export const AIRecommendations: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [generating, setGenerating] = useState(false);
   const [pageError, setPageError] = useState('');
+  const [notice, setNotice] = useState('');
   const [cards, setCards] = useState<Record<string, CardState>>({});
 
   const patch = (id: string, p: Partial<CardState>) =>
@@ -42,9 +43,11 @@ export const AIRecommendations: React.FC = () => {
   const generate = async () => {
     setGenerating(true);
     setPageError('');
+    setNotice('');
     try {
-      await apiService.generateRecommendations();
+      const res = (await apiService.generateRecommendations()) as { count?: number };
       await load();
+      setNotice(res?.count ? `Found ${res.count} ${res.count === 1 ? 'saving' : 'savings'} in your resources.` : 'No savings found. Instances need CPU data from a sync, and volumes must be unattached for 7 days.');
     } catch {
       setPageError("Couldn't generate recommendations. Your role may not allow this.");
     } finally {
@@ -106,6 +109,7 @@ export const AIRecommendations: React.FC = () => {
         ))}
       </div>
 
+      {notice && <p role="status" className="mb-4 text-sm text-muted">{notice}</p>}
       {pageError && <p role="alert" className="mb-4 text-sm text-risk">{pageError}</p>}
       {loading ? (
         <div className="panel space-y-3 px-5 py-4">
