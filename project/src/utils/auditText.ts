@@ -27,6 +27,7 @@ export function describeAudit(e: AuditEvent): string {
     case 'auth.logout_all': return 'Signed out on all devices';
     case 'provider.connect': return `Connected ${e.target}${e.detail?.region ? ` (${e.detail.region})` : ''}`;
     case 'provider.disconnect': return `Disconnected ${e.target}`;
+    case 'recommendations.generate': return `Generated recommendations: ${e.detail?.found ?? 0} found, ${e.detail?.added ?? 0} new`;
     case 'recommendation.apply': return `Applied recommendation ${e.target}`;
     case 'aws.connect': return e.target ? `Saved the AWS role for account ${e.target}` : 'Created the AWS connection';
     case 'aws.test': return `Tested the AWS connection: ${e.detail?.ok ? 'connected' : 'failed'} (account ${e.target})`;

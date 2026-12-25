@@ -10,6 +10,7 @@ describe('describeAudit', () => {
     expect(describeAudit(ev('provider.connect', 'aws', { region: 'us-east-1' }))).toBe('Connected aws (us-east-1)');
     expect(describeAudit(ev('provider.disconnect', 'aws'))).toBe('Disconnected aws');
     expect(describeAudit(ev('recommendation.apply', 'rec-1'))).toBe('Applied recommendation rec-1');
+    expect(describeAudit(ev('recommendations.generate', undefined, { found: 3, added: 2 }))).toBe('Generated recommendations: 3 found, 2 new');
   });
   it('shows what changed on a user update', () => {
     expect(describeAudit(ev('user.update', 'u2', { role: { before: 'viewer', after: 'analyst' } }))).toBe('Changed user u2: role viewer → analyst');

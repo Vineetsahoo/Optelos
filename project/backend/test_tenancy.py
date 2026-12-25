@@ -110,6 +110,9 @@ def test_what_org_b_creates_stays_in_org_b(orgs):
     a_before = {p: client.get(p, headers=a).json() for p in ("/api/resources", "/api/recommendations", "/api/playbooks", "/api/executions", "/api/alerts")}
     a_providers = client.get("/api/providers", headers=a).json()
     assert client.post("/api/resources/sync", headers=b).status_code == 200
+    # the rules only recommend about resources the organization has: give B one idle instance
+    from test_recommend import res
+    repo.replace_aws_resources(ORG_B, ["us-east-1"], [res(rid="aws-orgb-1", util=1.0)])
     assert client.post("/api/recommendations/generate", headers=b).status_code == 200
     assert client.post("/api/providers/gcp/connect", json={"provider": "gcp", "region": "r", "secret_key": "x"}, headers=b).status_code == 200
     mine = client.get("/api/recommendations", headers=b).json()

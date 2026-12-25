@@ -4,7 +4,7 @@ from datetime import datetime
 import logging
 from app.models import AIRecommendation, PlaybookExecution, User
 from app.auth import get_current_user, require
-from app import repo
+from app import recommend, repo
 from app.realtime import manager
 
 logger = logging.getLogger(__name__)
@@ -30,30 +30,20 @@ async def get_recommendations(
 async def generate_recommendations(
     current_user: User = Depends(require("approve_optimizations"))
 ):
-    # Mock AI recommendation generation
-    new_recommendation = AIRecommendation(
-        id=f"rec-{datetime.now().timestamp()}",
-        title="Scale Down Underutilized Instance",
-        description="EC2 instance showing low utilization patterns",
-        impact=125.50,
-        confidence=94.0,
-        priority="high",
-        category="compute",
-        resource_ids=["i-0x8f9a2b1c3d4e5f6g"],
-        reasoning="Historical analysis shows consistent low utilization",
-        risks=["Potential performance impact during traffic spikes"],
-        estimated_time_hours=2.0,
-        playbook_template="downsize-instance.yml",
-        created_at=datetime.now()
-    )
-    repo.add_recommendation(current_user.org_id, new_recommendation)
-    # Broadcast new recommendation
-    await manager.broadcast(current_user.org_id, {
-        "type": "new_recommendation",
-        "recommendation": new_recommendation.model_dump(mode="json"),
-        "timestamp": datetime.now().isoformat()
-    })
-    return {"message": "AI recommendations generated", "count": 1}
+    """Applies the rules in app/recommend.py to this organization's resources. Pending generated recommendations are
+    replaced, so running it twice never duplicates; applied ones are kept."""
+    found = recommend.evaluate(repo.list_resources(current_user.org_id), current_user.org_id)
+    result = repo.replace_generated_recommendations(current_user.org_id, found)
+    repo.audit(current_user.org_id, "recommendations.generate", actor=current_user,
+               detail={"found": len(found), "added": len(result["added"]), "updated": result["updated"], "removed": result["removed"]})
+    for rec in result["added"]:
+        await manager.broadcast(current_user.org_id, {
+            "type": "new_recommendation",
+            "recommendation": rec.model_dump(mode="json"),
+            "timestamp": datetime.now().isoformat()
+        })
+    return {"message": "Recommendations generated", "count": len(found), "added": len(result["added"]),
+            "updated": result["updated"], "removed": result["removed"]}
 
 @router.post("/api/recommendations/{recommendation_id}/apply")
 async def apply_recommendation(
