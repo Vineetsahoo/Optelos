@@ -186,3 +186,9 @@ def test_good_logins_do_not_use_up_the_account_or_address_limits():
     for _ in range(auth_router.LOGIN_MAX_FAILURES + 3):
         r = client.post("/api/auth/login", json={"email": email, "password": "password123"}, headers=addr("10.9.9.9"))
         assert r.status_code == 200, r.text
+
+
+def test_a_browser_on_another_origin_may_read_retry_after():
+    """The 429 messages say how long to wait using Retry-After; a cross-origin page cannot read that header unless the server exposes it."""
+    r = client.get("/health", headers={"Origin": "http://localhost:3000"})
+    assert "retry-after" in r.headers.get("access-control-expose-headers", "").lower()

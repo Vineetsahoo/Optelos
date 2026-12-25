@@ -20,3 +20,17 @@ test('login page', async ({ page }) => {
 for (const s of SECTIONS) {
   test(`dashboard: ${s}`, async ({ page }) => { await signIn(page); await openSection(page, s); await audit(page); });
 }
+
+test('dashboard: Settings, AWS account tab with a connection', async ({ page }) => {
+  await signIn(page);
+  await openSection(page, 'Settings');
+  await page.getByRole('tab', { name: 'AWS account' }).click();
+  const panel = page.getByRole('tabpanel', { name: 'AWS account' });
+  await audit(page);
+  await panel.getByRole('button', { name: 'Create connection' }).click();
+  await expect(panel.getByRole('button', { name: 'Test connection' })).toBeVisible();
+  await audit(page);
+  await panel.getByRole('button', { name: 'Remove connection' }).click();
+  await panel.getByRole('button', { name: 'Yes, remove it' }).click();
+  await expect(panel.getByRole('button', { name: 'Create connection' })).toBeVisible();
+});

@@ -4,6 +4,7 @@ import { PageHeader } from '../ui/PageHeader';
 import { Icon, IconName } from '../ui/Icon';
 import { User } from '../../types';
 import { AuditLog } from './AuditLog';
+import { AwsConnection } from './AwsConnection';
 
 // shortcut: these actions have no backend endpoint (or credentials form) yet; enable them once main.py implements them
 const COMING_SOON = 'Coming soon: not connected to the backend yet';
@@ -54,6 +55,7 @@ export const Settings: React.FC<{ currentUser?: User | null }> = ({ currentUser 
     { id: 'api', name: 'API keys', icon: 'cloud-key', demo: true },
   ];
 
+  if (currentUser?.permissions.includes('manage_settings')) tabs.splice(1, 0, { id: 'aws', name: 'AWS account', icon: 'cloud-key' });
   if (currentUser?.permissions.includes('view_audit_logs')) tabs.push({ id: 'audit', name: 'Audit log', icon: 'shield' });
 
   const notificationOptions = ['Cost alerts', 'Optimization recommendations', 'Security alerts'];
@@ -91,7 +93,7 @@ export const Settings: React.FC<{ currentUser?: User | null }> = ({ currentUser 
           <section role="tabpanel" id="panel-providers" aria-labelledby="tab-providers">
             <h2 className="font-display text-xl font-bold">Cloud provider connections</h2>
             <p className="mt-1 text-sm text-muted">
-              Connecting records the provider in the backend. Credentials are not validated or used yet, because the demo has no real cloud SDKs.
+              Connecting records the provider in the backend. Credentials are not validated or used yet. AWS has a real connection of its own in the AWS account tab, for admins and managers.
             </p>
             <ul className="mt-4 grid gap-3.5 xl:grid-cols-2">
               {PROVIDERS.map(({ id, label }) => {
@@ -133,6 +135,7 @@ export const Settings: React.FC<{ currentUser?: User | null }> = ({ currentUser 
         </>
       )}
 
+      {activeTab === 'aws' && <AwsConnection />}
       {activeTab === 'audit' && <AuditLog />}
 
       {activeTab === 'security' && (

@@ -77,3 +77,39 @@ test('an admin reads the audit log and a viewer is not offered it', async ({ pag
   await openSection(page, 'Settings');
   await expect(page.getByRole('tab', { name: 'Audit log' })).toHaveCount(0);
 });
+
+test('an admin sets up the AWS connection step by step, and a viewer is not offered the tab', async ({ page, request }) => {
+  await signIn(page);
+  await openSection(page, 'Settings');
+  await page.getByRole('tab', { name: 'AWS account' }).click();
+  const panel = page.getByRole('tabpanel', { name: 'AWS account' });
+  await panel.getByRole('button', { name: 'Create connection' }).click();
+
+  // the external ID comes from the server; this test server has no AWS identity, so there is no template and no way to test
+  await expect(panel.locator('dd code')).toHaveText(/^[\w-]{32,}$/);
+  await expect(panel.getByText("can't be generated")).toBeVisible();
+  await expect(panel.getByText('Not tested yet')).toBeVisible();
+  await expect(panel.getByRole('button', { name: 'Sync now' })).toBeDisabled();
+
+  await panel.getByLabel('Role ARN').fill('not-an-arn');
+  await panel.getByRole('button', { name: 'Save role' }).click();
+  await expect(panel.getByRole('alert')).toContainText('Enter an IAM role ARN');
+
+  await panel.getByLabel('Role ARN').fill('arn:aws:iam::123456789012:role/OptelosReadOnly');
+  await panel.getByRole('button', { name: 'Save role' }).click();
+  await expect(panel.getByRole('status')).toContainText('Role saved');
+  await panel.getByRole('button', { name: 'Test connection' }).click();
+  await expect(panel.getByRole('alert')).toContainText('AWS access is not configured on this server');
+  await expect(panel.getByText('Not tested yet')).toBeVisible();
+
+  await panel.getByRole('button', { name: 'Remove connection' }).click();
+  await panel.getByRole('button', { name: 'Yes, remove it' }).click();
+  await expect(panel.getByRole('status')).toContainText('AWS connection removed');
+  await expect(panel.getByRole('button', { name: 'Create connection' })).toBeVisible();
+  await page.getByRole('button', { name: 'Sign out' }).first().click();
+
+  const reg = await request.post('http://localhost:8000/api/auth/register', { data: { email: `b${Date.now()}@e2e.test`, name: 'Viewer', password: 'password123' } });
+  await signIn(page, (await reg.json()).email);
+  await openSection(page, 'Settings');
+  await expect(page.getByRole('tab', { name: 'AWS account' })).toHaveCount(0);
+});

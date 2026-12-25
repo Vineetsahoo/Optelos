@@ -1,6 +1,24 @@
 import axios, { AxiosInstance, AxiosRequestConfig } from 'axios';
 import { COOKIE_MODE, session } from './session';
 import type { AuditEvent } from '../utils/auditText';
+import type { OptimizerSummary, SyncSummary } from '../utils/awsText';
+
+export interface AwsConnection {
+  role_arn: string | null;
+  external_id: string;
+  status: 'pending' | 'connected' | 'failed';
+  account_id: string | null;
+  last_checked_at: string | null;
+  error: string | null;
+  sync_regions: string[] | null;
+  last_sync_at: string | null;
+  last_sync_status: 'ok' | 'failed' | null;
+  last_sync_error: string | null;
+  last_sync_summary: (SyncSummary & { scheduled: boolean; compute_optimizer?: OptimizerSummary }) | null;
+}
+export interface AwsConnectionView { connection: AwsConnection | null; server_configured: boolean; template: string | null }
+export interface AwsCost { period_start: string; period_end: string; total: number; currency: string; by_service: { service: string; amount: number }[]; fetched_at: string }
+export type AwsSyncResult = SyncSummary & { regions: string[]; compute_optimizer?: OptimizerSummary };
 
 // Shape of AIRecommendation as returned by backend/main.py
 export interface BackendRecommendation {
@@ -192,6 +210,34 @@ export class ApiService {
     const params = new URLSearchParams({ limit: '50' });
     if (before) params.set('before', before);
     return this.get<AuditEvent[]>(`/audit?${params.toString()}`);
+  }
+
+  async getAwsConnection() {
+    return this.get<AwsConnectionView>('/aws/connection');
+  }
+
+  async saveAwsConnection(roleArn?: string) {
+    return this.put<AwsConnectionView>('/aws/connection', roleArn === undefined ? {} : { role_arn: roleArn });
+  }
+
+  async testAwsConnection() {
+    return this.post<AwsConnectionView>('/aws/connection/test');
+  }
+
+  async deleteAwsConnection() {
+    return this.delete('/aws/connection');
+  }
+
+  async syncAws(regions: string[]) {
+    return this.post<AwsSyncResult>('/aws/sync', { regions });
+  }
+
+  async getAwsCosts() {
+    return this.get<{ cost: AwsCost | null }>('/aws/costs');
+  }
+
+  async refreshAwsCosts() {
+    return this.post<{ cost: AwsCost }>('/aws/costs/refresh');
   }
 
   async getProviders() {
