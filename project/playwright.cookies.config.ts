@@ -13,7 +13,7 @@ export default defineConfig({
       cwd: 'backend',
       url: 'http://localhost:8001/health',
       reuseExistingServer: !process.env.CI,
-      env: { DATABASE_URL: 'sqlite:///e2e-cookies.db', AUTH_COOKIES: '1', CORS_ORIGINS: 'http://localhost:3001', LOGIN_MAX_FAILURES: '1000', EXECUTION_SECONDS: '1' },
+      env: { OPTELOS_AWS_PRINCIPAL_ARN: '', DATABASE_URL: 'sqlite:///e2e-cookies.db', AUTH_COOKIES: '1', CORS_ORIGINS: 'http://localhost:3001', LOGIN_MAX_FAILURES: '1000', EXECUTION_SECONDS: '1' },
     },
     {
       command: 'npm run dev -- --port 3001',

@@ -1,3 +1,5 @@
+import { usdPrecise } from './awsText';
+
 export interface AuditEvent {
   id: number;
   at: string;
@@ -26,6 +28,14 @@ export function describeAudit(e: AuditEvent): string {
     case 'provider.connect': return `Connected ${e.target}${e.detail?.region ? ` (${e.detail.region})` : ''}`;
     case 'provider.disconnect': return `Disconnected ${e.target}`;
     case 'recommendation.apply': return `Applied recommendation ${e.target}`;
+    case 'aws.connect': return e.target ? `Saved the AWS role for account ${e.target}` : 'Created the AWS connection';
+    case 'aws.test': return `Tested the AWS connection: ${e.detail?.ok ? 'connected' : 'failed'} (account ${e.target})`;
+    case 'aws.disconnect': return 'Removed the AWS connection';
+    case 'aws.costs_refresh': return `Refreshed AWS costs: ${usdPrecise(Number(e.detail?.total ?? 0), String(e.detail?.currency ?? 'USD'))} over 30 days`;
+    case 'aws.sync': {
+      const d = e.detail ?? {};
+      return `${d.scheduled ? 'Scheduled AWS sync of' : 'Synced AWS'} ${(d.regions as string[] | undefined)?.join(', ')}: ${d.added} added, ${d.updated} updated, ${d.removed} removed`;
+    }
     case 'user.update': return `Changed user ${e.target}: ${changed(e.detail)}`;
     default: return e.action;
   }

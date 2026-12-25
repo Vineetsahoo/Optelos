@@ -14,7 +14,7 @@ export default defineConfig({
       cwd: 'backend',
       url: 'http://localhost:8000/health',
       reuseExistingServer: !process.env.CI,
-      env: { DATABASE_URL: 'sqlite:///e2e.db', LOGIN_MAX_FAILURES: '1000', EXECUTION_SECONDS: '1' },
+      env: { OPTELOS_AWS_PRINCIPAL_ARN: '', DATABASE_URL: 'sqlite:///e2e.db', LOGIN_MAX_FAILURES: '1000', EXECUTION_SECONDS: '1' },
     },
     { command: 'npm run dev -- --port 3000', url: 'http://localhost:3000', reuseExistingServer: !process.env.CI },
   ],
