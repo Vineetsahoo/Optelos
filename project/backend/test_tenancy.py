@@ -31,7 +31,7 @@ TENANT_ROUTES = {
     ("GET", "/api/playbooks"), ("POST", "/api/playbooks/generate"), ("GET", "/api/playbooks/{playbook_id}"),
     ("GET", "/api/providers"), ("POST", "/api/providers/{provider}/connect"), ("DELETE", "/api/providers/{provider}/disconnect"),
     ("GET", "/api/recommendations"), ("POST", "/api/recommendations/generate"),
-    ("POST", "/api/recommendations/{recommendation_id}/apply"),
+    ("POST", "/api/recommendations/{recommendation_id}/apply"), ("POST", "/api/recommendations/{recommendation_id}/dry-run"),
     ("GET", "/api/resources"), ("POST", "/api/resources/sync"), ("GET", "/api/users"), ("PUT", "/api/users/{user_id}"),
 }
 
@@ -51,7 +51,8 @@ def orgs():
     a, b = _login("admin@company.com", "password123"), _login("bob@orgb.test", PASSWORD)
     # give org A one finished execution and a playbook so every by-id route has something to aim at
     rec = next(r for r in client.get("/api/recommendations", headers=a).json() if r["status"] == "pending")
-    client.post(f"/api/recommendations/{rec['id']}/apply", headers=a)
+    from test_execution import dry_run_and_apply
+    dry_run_and_apply(client, a, rec['id'])
     client.post("/api/playbooks/generate", params={"recommendation_id": rec["id"]}, headers=a)
     ids = {
         "rec": rec["id"],
@@ -90,13 +91,14 @@ def test_org_a_ids_answer_404_for_org_b(orgs):
         ("GET", f"/api/playbooks/{ids['playbook']}", None),
         ("GET", f"/api/executions/{ids['execution']}", None),
         ("POST", f"/api/recommendations/{ids['rec']}/apply", None),
+        ("POST", f"/api/recommendations/{ids['rec']}/dry-run", None),
         ("POST", "/api/playbooks/generate", {"recommendation_id": ids["rec"]}),
         ("PUT", f"/api/users/{ids['user']}", None),
     ]
     if ids["pending_rec"]:
         calls.append(("POST", f"/api/recommendations/{ids['pending_rec']}/apply", None))
     for method, path, params in calls:
-        kwargs = {"json": {"role": "viewer"}} if method == "PUT" else {"params": params}
+        kwargs = {"json": {"role": "viewer"}} if method == "PUT" else {"json": {"dry_run_id": "dr-x"}} if path.endswith("/apply") else {"params": params}
         r = client.request(method, path, headers=b, **kwargs)
         assert r.status_code == 404, f"{method} {path} -> {r.status_code} {r.text}"
     # and none of those attempts changed anything in A
@@ -119,7 +121,8 @@ def test_what_org_b_creates_stays_in_org_b(orgs):
     assert mine and client.get("/api/resources", headers=b).json()
     assert client.get("/api/providers", headers=b).json()["connected_providers"] == ["gcp"]
     # B applies its own recommendation: its execution appears for B and only B
-    assert client.post(f"/api/recommendations/{mine[0]['id']}/apply", headers=b).status_code == 200
+    from test_execution import dry_run_and_apply
+    assert dry_run_and_apply(client, b, mine[0]['id']).status_code == 200
     assert len(client.get("/api/executions", headers=b).json()) == 1
     assert client.post(f"/api/playbooks/generate", params={"recommendation_id": mine[0]["id"]}, headers=b).status_code == 200
     # A is untouched
@@ -127,7 +130,7 @@ def test_what_org_b_creates_stays_in_org_b(orgs):
         assert client.get(path, headers=a).json() == was, path
     assert client.get("/api/providers", headers=a).json() == a_providers
     # and A's admin cannot reach B's rows either
-    assert client.post(f"/api/recommendations/{mine[0]['id']}/apply", headers=a).status_code == 404
+    assert client.post(f"/api/recommendations/{mine[0]['id']}/apply", json={"dry_run_id": "dr-x"}, headers=a).status_code == 404
     assert client.put("/api/users/bob-1", json={"role": "viewer"}, headers=a).status_code == 404
 
 

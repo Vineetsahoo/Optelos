@@ -9,7 +9,9 @@ describe('describeAudit', () => {
     expect(describeAudit(ev('auth.logout_all'))).toBe('Signed out on all devices');
     expect(describeAudit(ev('provider.connect', 'aws', { region: 'us-east-1' }))).toBe('Connected aws (us-east-1)');
     expect(describeAudit(ev('provider.disconnect', 'aws'))).toBe('Disconnected aws');
-    expect(describeAudit(ev('recommendation.apply', 'rec-1'))).toBe('Applied recommendation rec-1');
+    expect(describeAudit(ev('recommendation.apply', 'rec-1'))).toBe('Approved and applied recommendation rec-1 (simulated)');
+    expect(describeAudit(ev('recommendation.dry_run', 'rec-1', { lint_ok: false }))).toBe('Ran a dry run for recommendation rec-1 (playbook check failed)');
+    expect(describeAudit(ev('execution.result', 'exec-1', { status: 'completed', approved_by: 'a@b.c' }))).toBe('Execution exec-1 completed (simulated), approved by a@b.c');
     expect(describeAudit(ev('recommendations.generate', undefined, { found: 3, added: 2 }))).toBe('Generated recommendations: 3 found, 2 new');
   });
   it('shows what changed on a user update', () => {

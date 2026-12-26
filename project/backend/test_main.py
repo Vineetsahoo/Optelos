@@ -5,6 +5,7 @@ from fastapi.testclient import TestClient
 from app import repo
 from app.passwords import hash_password, verify_password
 from app.routers import executions as executions_router
+from test_execution import dry_run_and_apply
 from main import app
 
 client = TestClient(app)
@@ -52,7 +53,7 @@ def test_viewer_cannot_change_anything():
     rec_id = client.get("/api/recommendations", headers=h).json()[0]["id"]
     alert_id = client.get("/api/alerts", headers=h).json()[0]["id"]
     for method, url, kw in [
-        ("post", f"/api/recommendations/{rec_id}/apply", {}),
+        ("post", f"/api/recommendations/{rec_id}/apply", {"json": {"dry_run_id": "dr-x"}}),
         ("post", "/api/recommendations/generate", {}),
         ("post", "/api/resources/sync", {}),
         ("post", f"/api/alerts/{alert_id}/acknowledge", {}),
@@ -70,13 +71,13 @@ def test_analyst_can_approve_but_not_execute():
     alert_id = client.get("/api/alerts", headers=h).json()[0]["id"]
     rec_id = client.get("/api/recommendations", headers=h).json()[0]["id"]
     assert client.post(f"/api/alerts/{alert_id}/acknowledge", headers=h).status_code == 200
-    assert client.post(f"/api/recommendations/{rec_id}/apply", headers=h).status_code == 403
+    assert client.post(f"/api/recommendations/{rec_id}/apply", json={"dry_run_id": "dr-x"}, headers=h).status_code == 403
 
 
 def test_admin_can_execute():
     h = login()
     rec_id = client.get("/api/recommendations", headers=h).json()[0]["id"]
-    assert client.post(f"/api/recommendations/{rec_id}/apply", headers=h).status_code == 200
+    assert dry_run_and_apply(client, h, rec_id).status_code == 200
 
 
 def test_missing_token_is_rejected():
@@ -114,10 +115,12 @@ def test_sync_normalises_provider_and_reports_real_count():
 
 def test_apply_twice_is_rejected():
     h = login()
-    rec_id = client.get("/api/recommendations", headers=h).json()[0]["id"]
-    client.post(f"/api/recommendations/{rec_id}/apply", headers=h)
+    client.post("/api/recommendations/generate", headers=h)  # the seeded ones may all be used by earlier tests
+    rec_id = next(r["id"] for r in client.get("/api/recommendations", headers=h).json() if r["status"] == "pending")
+    dry = client.post(f"/api/recommendations/{rec_id}/dry-run", headers=h).json()["id"]
+    client.post(f"/api/recommendations/{rec_id}/apply", json={"dry_run_id": dry}, headers=h)
     n = len(client.get("/api/executions", headers=h).json())
-    assert client.post(f"/api/recommendations/{rec_id}/apply", headers=h).status_code == 409
+    assert client.post(f"/api/recommendations/{rec_id}/apply", json={"dry_run_id": dry}, headers=h).status_code == 409
     assert len(client.get("/api/executions", headers=h).json()) == n
 
 
@@ -184,21 +187,22 @@ def test_execution_runs_then_completes(monkeypatch):
     h = login()
     monkeypatch.setattr(executions_router, "EXECUTION_SECONDS", 3600)
     rec_id = next(r["id"] for r in client.get("/api/recommendations", headers=h).json() if r["status"] == "pending")
-    exec_id = client.post(f"/api/recommendations/{rec_id}/apply", headers=h).json()["execution_id"]
+    exec_id = dry_run_and_apply(client, h, rec_id).json()["execution_id"]
     assert client.get(f"/api/executions/{exec_id}", headers=h).json()["status"] == "running"
     monkeypatch.setattr(executions_router, "EXECUTION_SECONDS", 0)
     done = client.get(f"/api/executions/{exec_id}", headers=h).json()
     assert done["status"] == "completed" and done["completed_at"] and done["duration"] == 0
-    assert done["actual_savings"] is not None
+    assert done["actual_savings"] is None  # nothing ran, so no saving is claimed
 
 
 def test_optimization_score_is_stable_and_rises_when_applied():
     h = login()
     score = lambda: client.get("/api/dashboard/overview", headers=h).json()["optimization_score"]
+    client.post("/api/recommendations/generate", headers=h)
     first = score()
     assert score() == first
     rec_id = next(r["id"] for r in client.get("/api/recommendations", headers=h).json() if r["status"] == "pending")
-    client.post(f"/api/recommendations/{rec_id}/apply", headers=h)
+    dry_run_and_apply(client, h, rec_id)
     assert score() > first
 
 

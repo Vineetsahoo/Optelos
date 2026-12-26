@@ -192,6 +192,7 @@ GUARDED = [
     ("POST", "/api/resources/sync", None, {"analyst", "manager", "admin"}),
     ("POST", "/api/recommendations/generate", None, {"analyst", "manager", "admin"}),
     ("POST", "/api/recommendations/nope/apply", None, {"manager", "admin"}),
+    ("POST", "/api/recommendations/nope/dry-run", None, {"analyst", "manager", "admin"}),
     ("POST", "/api/alerts/nope/acknowledge", None, {"analyst", "manager", "admin"}),
     ("POST", "/api/alerts/nope/resolve", None, {"analyst", "manager", "admin"}),
     ("POST", "/api/providers/aws/connect", {"provider": "aws", "access_key": "k", "secret_key": "s", "region": "us-east-1"}, {"manager", "admin"}),

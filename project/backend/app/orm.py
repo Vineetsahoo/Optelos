@@ -150,6 +150,19 @@ class RecommendationRow(Base):
     status: Mapped[str] = mapped_column(String(16), default="pending", index=True)
 
 
+class DryRunRow(Base):
+    """What a dry run planned. Apply must name one of these; it is good for one apply and for a limited time."""
+    __tablename__ = "dry_runs"
+    id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    org_id: Mapped[str] = _org()
+    recommendation_id: Mapped[str] = mapped_column(String(64), index=True)
+    created_by: Mapped[str] = mapped_column(String(254))
+    created_at: Mapped[datetime] = mapped_column(DateTime)
+    fingerprint: Mapped[str] = mapped_column(String(64))
+    plan: Mapped[dict] = mapped_column(JSONType)
+    used_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+
+
 class ExecutionRow(Base):
     __tablename__ = "executions"
     id: Mapped[str] = mapped_column(String(64), primary_key=True)

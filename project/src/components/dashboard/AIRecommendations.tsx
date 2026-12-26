@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { apiService, BackendRecommendation } from '../../services/apiService';
+import { apiService, BackendRecommendation, DryRun } from '../../services/apiService';
 import { PageHeader } from '../ui/PageHeader';
 import { CountUp } from '../ui/CountUp';
 import { EmptyState } from '../ui/EmptyState';
@@ -7,13 +7,15 @@ import { Skeleton } from '../ui/Skeleton';
 import { Icon } from '../ui/Icon';
 import { Pill } from '../ui/Pill';
 import { priorityTone } from '../ui/priorityTone';
+import { apiMessage } from '../../utils/awsText';
 
 const usd = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 });
 const CATEGORIES = ['all', 'compute', 'storage', 'database'];
 const confidenceColor = (c: number) => (c >= 90 ? 'text-mint' : c >= 70 ? 'text-warn' : 'text-risk');
 
-interface CardState { open: boolean; busy: '' | 'apply' | 'playbook'; playbook: string; error: string }
-const blank: CardState = { open: false, busy: '', playbook: '', error: '' };
+interface CardState { open: boolean; busy: '' | 'dry' | 'apply'; plan: DryRun | null; error: string }
+const blank: CardState = { open: false, busy: '', plan: null, error: '' };
+const NOT_ALLOWED = 'Your role does not allow this.';
 
 export const AIRecommendations: React.FC = () => {
   const [recs, setRecs] = useState<BackendRecommendation[]>([]);
@@ -55,24 +57,26 @@ export const AIRecommendations: React.FC = () => {
     }
   };
 
-  const viewPlaybook = async (id: string) => {
-    patch(id, { busy: 'playbook', error: '' });
+  const review = async (id: string) => {
+    patch(id, { open: true, busy: 'dry', error: '', plan: null });
     try {
-      const res = (await apiService.generatePlaybook(id)) as { content: string };
-      patch(id, { busy: '', playbook: res.content });
-    } catch {
-      patch(id, { busy: '', error: "Couldn't generate the playbook. Your role may not allow this." });
+      patch(id, { busy: '', plan: await apiService.dryRunRecommendation(id) });
+    } catch (e) {
+      patch(id, { busy: '', error: (e as { response?: { status?: number } }).response?.status === 403 ? NOT_ALLOWED : apiMessage(e, "Couldn't run the dry run.") });
     }
   };
 
   const apply = async (id: string) => {
+    const plan = cards[id]?.plan;
+    if (!plan) return;
     patch(id, { busy: 'apply', error: '' });
     try {
-      await apiService.applyRecommendation(id);
+      await apiService.applyRecommendation(id, plan.id);
       setRecs((r) => r.map((x) => (x.id === id ? { ...x, status: 'applied' } : x)));
-      patch(id, { busy: '' });
-    } catch {
-      patch(id, { busy: '', error: "Couldn't apply. Your role may not allow this, or it was already applied." });
+      patch(id, { busy: '', plan: null });
+    } catch (e) {
+      const status = (e as { response?: { status?: number } }).response?.status;
+      patch(id, { busy: '', error: status === 403 ? NOT_ALLOWED : apiMessage(e, "Couldn't apply."), plan: status === 409 ? null : plan });
     }
   };
 
@@ -150,8 +154,8 @@ export const AIRecommendations: React.FC = () => {
                   {applied ? (
                     <span className="rounded-full bg-mint/10 px-4 py-2 text-sm font-medium capitalize text-mint">{r.status}</span>
                   ) : (
-                    <button onClick={() => apply(r.id)} disabled={s.busy !== ''} className="btn btn-primary">
-                      {s.busy === 'apply' ? 'Applying…' : 'Apply'}
+                    <button onClick={() => review(r.id)} disabled={s.busy !== ''} className="btn btn-primary">
+                      {s.busy === 'dry' ? 'Checking…' : 'Review dry run'}
                     </button>
                   )}
                 </div>
@@ -173,14 +177,27 @@ export const AIRecommendations: React.FC = () => {
                         <p className="mt-2 text-muted">About {r.estimated_time_hours} {r.estimated_time_hours === 1 ? "hour" : "hours"} of work · template <span className="font-mono text-xs">{r.playbook_template}</span></p>
                       </div>
                     </div>
-                    <div>
-                      <button onClick={() => viewPlaybook(r.id)} disabled={s.busy !== ''} className="btn btn-quiet">
-                        {s.busy === 'playbook' ? 'Generating…' : s.playbook ? 'Regenerate playbook' : 'Generate playbook'}
-                      </button>
-                      {s.playbook && (
-                        <pre className="mt-3 max-h-80 overflow-auto rounded-xl bg-void p-4 font-mono text-xs leading-relaxed text-fg/80"><code>{s.playbook}</code></pre>
-                      )}
-                    </div>
+                    {s.plan && (
+                      <div className="rounded-xl border border-line p-4">
+                        <h3 className="font-medium">Dry run</h3>
+                        <ol className="mt-2 list-decimal space-y-1 pl-5">
+                          {s.plan.steps.map((st, n) => (
+                            <li key={n}>{st.action}: <span className="font-medium">{st.resource}</span>{st.from !== '-' && <span className="text-muted"> ({st.from} to {st.to})</span>}</li>
+                          ))}
+                        </ol>
+                        {s.plan.lint.length === 0
+                          ? <p className="mt-3 text-mint">Playbook check passed.</p>
+                          : <ul role="alert" className="mt-3 list-disc pl-5 text-risk">{s.plan.lint.map((x) => <li key={x}>{x}</li>)}</ul>}
+                        <p className="mt-2 text-muted">Nothing was changed and no cloud account was contacted. Optelos does not run playbooks yet, so approving records your approval and runs a simulated execution.</p>
+                        <details className="mt-3">
+                          <summary className="cursor-pointer text-muted">Playbook</summary>
+                          <pre className="mt-2 max-h-80 overflow-auto rounded-xl bg-void p-4 font-mono text-xs leading-relaxed text-fg/80"><code>{s.plan.playbook}</code></pre>
+                        </details>
+                        <button onClick={() => apply(r.id)} disabled={s.busy !== '' || s.plan.lint.length > 0} className="btn btn-primary mt-4">
+                          {s.busy === 'apply' ? 'Applying…' : 'Approve and apply'}
+                        </button>
+                      </div>
+                    )}
                     {s.error && <p role="alert" className="text-risk">{s.error}</p>}
                   </div>
                 )}
