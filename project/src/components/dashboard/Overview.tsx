@@ -186,7 +186,7 @@ export const Overview: React.FC<{ onNavigate: (section: string) => void }> = ({ 
           </div>
           {topRecommendations.length > 0 ? (
             <ul className="divide-y divide-line border-t border-line">
-              {topRecommendations.map((rec) => <RecommendationCard key={rec.id} {...rec} />)}
+              {topRecommendations.map((rec) => <RecommendationCard key={rec.id} {...rec} onReview={() => onNavigate('recommendations')} />)}
             </ul>
           ) : (
             <div className="border-t border-line">

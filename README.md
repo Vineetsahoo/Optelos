@@ -138,7 +138,7 @@ The backend serves interactive API docs at **http://localhost:8000/docs**. The m
 |---|---|
 | Auth | `POST /api/auth/login`, `/register`, `/logout`, `GET /api/auth/me` |
 | Resources | `GET /api/resources`, `POST /api/resources/sync?provider=aws` |
-| Recommendations | `GET /api/recommendations`, `POST /api/recommendations/generate`, `POST /api/recommendations/{id}/apply` |
+| Recommendations | `GET /api/recommendations`, `POST /api/recommendations/generate`, `POST /api/recommendations/{id}/dry-run`, `POST /api/recommendations/{id}/apply` (needs the `dry_run_id`) |
 | Playbooks | `POST /api/playbooks/generate?recommendation_id=...` |
 | Alerts | `GET /api/alerts`, `POST /api/alerts/{id}/acknowledge`, `/resolve` |
 | Providers | `GET /api/providers`, `POST /api/providers/{name}/connect`, `DELETE /api/providers/{name}/disconnect` |
