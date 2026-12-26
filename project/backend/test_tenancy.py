@@ -33,6 +33,7 @@ TENANT_ROUTES = {
     ("GET", "/api/recommendations"), ("POST", "/api/recommendations/generate"),
     ("POST", "/api/recommendations/{recommendation_id}/apply"), ("POST", "/api/recommendations/{recommendation_id}/dry-run"),
     ("GET", "/api/resources"), ("POST", "/api/resources/sync"), ("GET", "/api/users"), ("PUT", "/api/users/{user_id}"),
+    ("GET", "/api/settings/notifications"), ("PUT", "/api/settings/notifications"),
 }
 
 

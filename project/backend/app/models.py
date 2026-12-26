@@ -1,5 +1,5 @@
-from pydantic import BaseModel, Field
-from typing import List, Optional, Dict, Any
+from pydantic import ConfigDict, StrictBool, StringConstraints, BaseModel, Field
+from typing import Annotated, List, Optional, Dict, Any
 from datetime import datetime
 
 # Pydantic models
@@ -100,8 +100,15 @@ class UserCreate(BaseModel):
     password: str = Field(..., min_length=8, max_length=128)
     role: str = "viewer"
 
+class NotificationPrefs(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    cost_alerts: StrictBool
+    recommendations: StrictBool
+    security_alerts: StrictBool
+
+
 class UserUpdate(BaseModel):
-    name: Optional[str] = Field(None, min_length=1, max_length=100)
+    name: Optional[Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]] = None
     role: Optional[str] = None
     is_active: Optional[bool] = None
 

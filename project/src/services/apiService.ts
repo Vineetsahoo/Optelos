@@ -41,6 +41,8 @@ export interface BackendRecommendation {
   status: string;
 }
 
+export interface NotificationPrefs { cost_alerts: boolean; recommendations: boolean; security_alerts: boolean }
+
 export class ApiService {
   private api: AxiosInstance;
 
@@ -254,6 +256,19 @@ export class ApiService {
 
   async disconnectProvider(provider: string) {
     return this.delete(`/providers/${provider}/disconnect`);
+  }
+
+  // Personal settings
+  async updateName(userId: string, name: string) {
+    return this.put<{ name: string }>(`/users/${userId}`, { name });
+  }
+
+  async getNotificationPrefs() {
+    return this.get<NotificationPrefs>('/settings/notifications');
+  }
+
+  async saveNotificationPrefs(prefs: NotificationPrefs) {
+    return this.put<NotificationPrefs>('/settings/notifications', prefs);
   }
 
   // Authentication methods

@@ -46,7 +46,7 @@ function App() {
       />
       <main className="min-w-0 flex-1">
         <div className="mx-auto max-w-[1200px] px-5 py-6 md:px-8 md:py-8">
-          <div key={activeSection} className="page-in"><ErrorBoundary><CloudDashboard activeSection={activeSection} onSectionChange={setActiveSection} currentUser={currentUser} /></ErrorBoundary></div>
+          <div key={activeSection} className="page-in"><ErrorBoundary><CloudDashboard activeSection={activeSection} onSectionChange={setActiveSection} currentUser={currentUser} onUserChange={setCurrentUser} /></ErrorBoundary></div>
         </div>
       </main>
     </div>
