@@ -15,17 +15,15 @@ router = APIRouter()
 EXECUTION_SECONDS = float(os.getenv("EXECUTION_SECONDS", "5"))
 
 def settle_executions(org_id: str) -> None:
+    """Nothing is run, so no saving is claimed: actual_savings stays empty."""
     now = datetime.now()
-    recs = repo.list_recommendations(org_id)
     for e in repo.list_executions(org_id, "running"):
         if e.status == "running" and e.started_at and (now - e.started_at).total_seconds() >= EXECUTION_SECONDS:
             e.status = "completed"
             e.completed_at = e.started_at + timedelta(seconds=EXECUTION_SECONDS)
             e.duration = round(EXECUTION_SECONDS)
-            rec = next((r for r in recs
-                        if r.playbook_template == e.playbook_id and r.resource_ids == e.resources_affected), None)
-            e.actual_savings = rec.impact if rec else None
-            repo.save_execution(org_id, e)
+            if repo.finish_execution(org_id, e):  # one reader wins, so the result is audited once
+                repo.audit(org_id, "execution.result", target=e.id, detail={"status": "completed", "mode": "simulated", "approved_by": e.approved_by})
 
 @router.get("/api/executions", response_model=List[PlaybookExecution])
 async def get_executions(

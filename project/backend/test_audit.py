@@ -83,7 +83,8 @@ def test_provider_connect_and_disconnect_never_record_credentials(admin):
 
 def test_applying_a_recommendation_is_recorded(admin):
     rid = client.get("/api/recommendations", headers=admin).json()[0]["id"]
-    client.post(f"/api/recommendations/{rid}/apply", headers=admin)
+    from test_execution import dry_run_and_apply
+    dry_run_and_apply(client, admin, rid)
     assert any(e["action"] == "recommendation.apply" and e["target"] == rid for e in events(admin, limit=50))
 
 

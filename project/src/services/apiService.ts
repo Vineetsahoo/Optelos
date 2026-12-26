@@ -21,6 +21,9 @@ export interface AwsCost { period_start: string; period_end: string; total: numb
 export type AwsSyncResult = SyncSummary & { regions: string[]; compute_optimizer?: OptimizerSummary };
 
 // Shape of AIRecommendation as returned by backend/main.py
+export interface DryRunStep { resource: string; resource_id: string; action: string; from: string; to: string }
+export interface DryRun { id: string; recommendation_id: string; steps: DryRunStep[]; playbook: string; lint: string[]; contacts_cloud: boolean; expires_at: string }
+
 export interface BackendRecommendation {
   id: string;
   title: string;
@@ -136,8 +139,12 @@ export class ApiService {
     return this.post('/recommendations/generate');
   }
 
-  async applyRecommendation(recommendationId: string) {
-    return this.post(`/recommendations/${recommendationId}/apply`);
+  async dryRunRecommendation(recommendationId: string) {
+    return this.post<DryRun>(`/recommendations/${recommendationId}/dry-run`);
+  }
+
+  async applyRecommendation(recommendationId: string, dryRunId: string) {
+    return this.post(`/recommendations/${recommendationId}/apply`, { dry_run_id: dryRunId });
   }
 
   async getExecutions(status?: string) {

@@ -113,3 +113,22 @@ test('an admin sets up the AWS connection step by step, and a viewer is not offe
   await openSection(page, 'Settings');
   await expect(page.getByRole('tab', { name: 'AWS account' })).toHaveCount(0);
 });
+
+test('an admin reviews a dry run before approving, and the audit log names who approved', async ({ page }) => {
+  await signIn(page, 'admin@company.com');
+  await openSection(page, 'Recommendations');
+  const card = page.locator('main li.panel').first();
+  await expect(card).toBeVisible();
+  // there is no one-click apply: the only action on a pending card is to review a dry run
+  await expect(card.getByRole('button', { name: 'Apply', exact: true })).toHaveCount(0);
+  await card.getByRole('button', { name: 'Review dry run' }).click();
+  await expect(card.getByRole('heading', { name: 'Dry run' })).toBeVisible();
+  await expect(card.getByText('Playbook check passed.')).toBeVisible();
+  await expect(card.getByText(/no cloud account was contacted/)).toBeVisible();
+  await card.getByRole('button', { name: 'Approve and apply' }).click();
+  await expect(card.getByText('applied', { exact: true })).toBeVisible();
+  await openSection(page, 'Settings');
+  await page.getByRole('tab', { name: /audit/i }).click();
+  await expect(page.getByText(/Approved and applied recommendation/).first()).toBeVisible();
+  await expect(page.getByText(/Ran a dry run for recommendation/).first()).toBeVisible();
+});

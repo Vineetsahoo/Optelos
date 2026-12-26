@@ -22,8 +22,9 @@ def test_parallel_apply_creates_exactly_one_execution():
     h = admin_headers()
     pending = next(r for r in repo.list_recommendations("org-demo") if r.status == "pending")
     before = len(repo.list_executions("org-demo"))
+    dry = call("POST", f"/api/recommendations/{pending.id}/dry-run", headers=h).json()["id"]
     with ThreadPoolExecutor(16) as pool:
-        codes = list(pool.map(lambda _: call("POST", f"/api/recommendations/{pending.id}/apply", headers=h).status_code, range(16)))
+        codes = list(pool.map(lambda _: call("POST", f"/api/recommendations/{pending.id}/apply", json={"dry_run_id": dry}, headers=h).status_code, range(16)))
     assert codes.count(200) == 1, codes
     assert len(repo.list_executions("org-demo")) == before + 1
 

@@ -4,7 +4,7 @@ from datetime import datetime
 import logging, uuid
 from app.models import User, AnsiblePlaybook
 from app.auth import get_current_user, require
-from app import repo
+from app import playbook, repo
 
 logger = logging.getLogger(__name__)
 
@@ -33,28 +33,14 @@ async def generate_playbook(
     recommendation = repo.get_recommendation(current_user.org_id, recommendation_id)
     if not recommendation:
         raise HTTPException(status_code=404, detail="Recommendation not found")
-    # Mock playbook generation
-    playbook_content = f"""---
-- name: {recommendation.title}
-  hosts: localhost
-  gather_facts: no
-  vars:
-    resource_ids: {recommendation.resource_ids}
-    estimated_savings: {recommendation.impact}
-  tasks:
-    - name: Execute optimization
-      debug:
-        msg: "Executing {recommendation.title}"
-    - name: Log optimization
-      uri:
-        url: "http://localhost:8000/api/executions/log"
-        method: POST
-        body_format: json
-        body:
-          recommendation_id: "{recommendation.id}"
-          status: "completed"
-          savings: {recommendation.impact}
-"""
+    have = {r.id: r for r in repo.list_resources(current_user.org_id)}
+    if any(i not in have for i in recommendation.resource_ids):
+        raise HTTPException(status_code=409, detail="A resource in this recommendation no longer exists. Generate recommendations again.")
+    # the same generator and lint the dry run uses, so what is saved here is what would be approved
+    plan = playbook.build(recommendation, [have[i] for i in recommendation.resource_ids])
+    if plan["lint"]:
+        raise HTTPException(status_code=409, detail="The generated playbook did not pass lint: " + "; ".join(plan["lint"]))
+    playbook_content = plan["playbook"]
     new_playbook = AnsiblePlaybook(
         id=f"pb-{uuid.uuid4().hex[:8]}",
         name=f"Generated: {recommendation.title}",

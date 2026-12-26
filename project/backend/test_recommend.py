@@ -14,8 +14,15 @@ client = TestClient(app, raise_server_exceptions=False)
 OLD = datetime.now() - timedelta(days=60)
 
 
+@pytest.fixture(scope="module", autouse=True)
+def _leave_the_demo_org_as_found():
+    yield
+    repo.replace_aws_resources("org-demo", ["us-east-1"], [])
+    repo.replace_generated_recommendations("org-demo", [])
+
+
 def res(kind="ec2_instance", size="m5.large", status="running", util=2.0, region="us-east-1", cost=0.0, meta=None, created=OLD, rid="aws-1"):
-    base = {"source": "aws", "cost_known": False, "utilization_known": util is not None}
+    base = {"source": "aws", "aws_id": "i-" + rid.replace("aws-", ""), "cost_known": False, "utilization_known": util is not None}
     return CloudResource(id=rid, name="web", type=kind, provider="aws", region=region, size=size, cost=cost, utilization=util or 0.0,
                          status=status, tags=[], created_at=created, last_modified=datetime.now(), metadata={**base, **(meta or {})})
 
@@ -144,7 +151,8 @@ def test_generate_replaces_pending_ones_and_keeps_applied_ones():
     assert client.post("/api/recommendations/generate", headers=h).status_code == 200
     assert {r["id"] for r in _gen(h)} == ids  # no duplicates on a second run
     mine = next(iter(ids))
-    assert client.post(f"/api/recommendations/{mine}/apply", headers=h).status_code == 200
+    from test_execution import dry_run_and_apply
+    assert dry_run_and_apply(client, h, mine).status_code == 200
     # the resource now looks fine: the applied record stays, nothing pending is left for it
     repo.replace_aws_resources(org, ["us-east-1"], [res(rid="aws-gen-1", util=70.0)])
     client.post("/api/recommendations/generate", headers=h)

@@ -354,10 +354,31 @@ def add_execution(org_id: str, e: PlaybookExecution) -> None:
         s.add(_to_row(orm.ExecutionRow, e, None, org_id))
 
 
-def save_execution(org_id: str, e: PlaybookExecution) -> None:
+def add_dry_run(org_id: str, row: dict) -> None:
     with session_scope() as s:
-        s.execute(update(orm.ExecutionRow).where(orm.ExecutionRow.id == e.id, orm.ExecutionRow.org_id == org_id).values(
-            status=e.status, completed_at=e.completed_at, duration=e.duration, actual_savings=e.actual_savings, error=e.error))
+        s.add(orm.DryRunRow(org_id=org_id, **row))
+
+
+def get_dry_run(org_id: str, dry_run_id: str) -> Optional[dict]:
+    with session_scope() as s:
+        r = _get(s, orm.DryRunRow, org_id, dry_run_id)
+        return r and {"id": r.id, "recommendation_id": r.recommendation_id, "created_by": r.created_by, "created_at": r.created_at,
+                      "fingerprint": r.fingerprint, "plan": r.plan, "used_at": r.used_at}
+
+
+def claim_dry_run(org_id: str, dry_run_id: str) -> bool:
+    """Marks the dry run used in one statement; of several simultaneous callers exactly one gets True"""
+    with session_scope() as s:
+        D = orm.DryRunRow
+        return s.execute(update(D).where(D.id == dry_run_id, D.org_id == org_id, D.used_at.is_(None)).values(used_at=datetime.now())).rowcount == 1
+
+
+def finish_execution(org_id: str, e: PlaybookExecution) -> bool:
+    """running -> completed in one statement, so the result is recorded (and audited) once however many readers settle it"""
+    with session_scope() as s:
+        X = orm.ExecutionRow
+        return s.execute(update(X).where(X.id == e.id, X.org_id == org_id, X.status == "running").values(
+            status=e.status, completed_at=e.completed_at, duration=e.duration, actual_savings=e.actual_savings, error=e.error)).rowcount == 1
 
 
 # --- alerts -----------------------------------------------------------------------------------

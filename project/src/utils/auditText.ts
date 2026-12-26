@@ -28,7 +28,9 @@ export function describeAudit(e: AuditEvent): string {
     case 'provider.connect': return `Connected ${e.target}${e.detail?.region ? ` (${e.detail.region})` : ''}`;
     case 'provider.disconnect': return `Disconnected ${e.target}`;
     case 'recommendations.generate': return `Generated recommendations: ${e.detail?.found ?? 0} found, ${e.detail?.added ?? 0} new`;
-    case 'recommendation.apply': return `Applied recommendation ${e.target}`;
+    case 'recommendation.dry_run': return `Ran a dry run for recommendation ${e.target}${e.detail?.lint_ok === false ? ' (playbook check failed)' : ''}`;
+    case 'recommendation.apply': return `Approved and applied recommendation ${e.target} (simulated)`;
+    case 'execution.result': return `Execution ${e.target} ${e.detail?.status ?? 'finished'} (simulated), approved by ${e.detail?.approved_by ?? 'unknown'}`;
     case 'aws.connect': return e.target ? `Saved the AWS role for account ${e.target}` : 'Created the AWS connection';
     case 'aws.test': return `Tested the AWS connection: ${e.detail?.ok ? 'connected' : 'failed'} (account ${e.target})`;
     case 'aws.disconnect': return 'Removed the AWS connection';
