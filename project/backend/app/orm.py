@@ -36,6 +36,7 @@ class UserRow(Base):
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
     created_at: Mapped[datetime] = mapped_column(DateTime)
     last_login_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+    notification_prefs: Mapped[Optional[dict]] = mapped_column(JSONType, nullable=True)
 
 
 class SessionRow(Base):

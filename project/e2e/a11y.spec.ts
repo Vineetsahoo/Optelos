@@ -34,3 +34,14 @@ test('dashboard: Settings, AWS account tab with a connection', async ({ page }) 
   await panel.getByRole('button', { name: 'Yes, remove it' }).click();
   await expect(panel.getByRole('button', { name: 'Create connection' })).toBeVisible();
 });
+
+test('dashboard: Settings, Profile and Notifications tabs', async ({ page }) => {
+  await signIn(page);
+  await openSection(page, 'Settings');
+  await page.getByRole('tab', { name: 'Profile' }).click();
+  await expect(page.getByLabel('Name')).toBeVisible();
+  await audit(page);
+  await page.getByRole('tab', { name: 'Notifications' }).click();
+  await expect(page.getByRole('checkbox', { name: 'Cost alerts' })).toBeVisible();
+  await audit(page);
+});

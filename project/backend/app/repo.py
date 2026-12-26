@@ -124,6 +124,16 @@ def save_user(user: User) -> None:
             name=user.name, role=user.role, is_active=user.is_active, last_login_at=user.last_login_at))
 
 
+def get_notification_prefs(user_id: str) -> Optional[dict]:
+    with session_scope() as s:
+        return s.scalar(select(orm.UserRow.notification_prefs).where(orm.UserRow.id == user_id))
+
+
+def save_notification_prefs(user_id: str, prefs: dict) -> None:
+    with session_scope() as s:
+        s.execute(update(orm.UserRow).where(orm.UserRow.id == user_id).values(notification_prefs=prefs))
+
+
 SESSION_IDLE = timedelta(minutes=30)      # no request for this long ends the session
 SESSION_ABSOLUTE = timedelta(hours=8)     # a session never lives longer than this, however active
 _TOUCH_EVERY = timedelta(seconds=60)      # last_seen_at is written at most this often, not on every request

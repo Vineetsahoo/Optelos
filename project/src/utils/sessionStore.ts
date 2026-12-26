@@ -37,6 +37,14 @@ export function createSessionStore(local: KeyValueStore, session: KeyValueStore,
         return null;
       }
     },
+    /** Keeps the stored profile in step after a rename; returns it, or null when nobody is signed in */
+    rename(name: string): User | null {
+      const current = this.user();
+      if (!current) return null;
+      const next = { ...current, name };
+      local.setItem(USER_KEY, JSON.stringify(next));
+      return next;
+    },
     clear,
     /** The server ended the session (idle or absolute timeout, or signed out elsewhere); remember why for the sign-in screen */
     end(reason: EndReason) {

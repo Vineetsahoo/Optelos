@@ -145,3 +145,28 @@ test('the overview sends a saving to review and never applies it directly', asyn
   await expect(page.getByRole('button', { name: 'Review dry run' }).first()).toBeVisible();
   expect(applied).toEqual([]);
 });
+
+test('a name and notification choices survive signing out', async ({ page, request }) => {
+  const email = `s${Date.now()}@e2e.test`;
+  await request.post('http://localhost:8000/api/auth/register', { data: { email, name: 'Before', password: 'password123' } });
+  await signIn(page, email);
+  await openSection(page, 'Settings');
+  await page.getByRole('tab', { name: 'Profile' }).click();
+  await page.getByLabel('Name').fill('After Rename');
+  await page.getByRole('button', { name: 'Save name' }).click();
+  await expect(page.getByText('Name saved.')).toBeVisible();
+  await expect(page.locator('aside')).toContainText('After Rename');
+
+  await page.getByRole('tab', { name: 'Notifications' }).click();
+  const costs = page.getByRole('checkbox', { name: 'Cost alerts' });
+  await costs.uncheck();
+  await expect(page.getByText('Preferences saved.')).toBeVisible();
+
+  await page.getByRole('button', { name: 'Sign out' }).first().click();
+  await signIn(page, email);
+  await expect(page.locator('aside')).toContainText('After Rename');
+  await openSection(page, 'Settings');
+  await page.getByRole('tab', { name: 'Notifications' }).click();
+  await expect(costs).not.toBeChecked();
+  await expect(page.getByRole('checkbox', { name: 'Security alerts' })).toBeChecked();
+});

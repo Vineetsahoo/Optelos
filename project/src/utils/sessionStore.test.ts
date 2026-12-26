@@ -40,6 +40,21 @@ describe('session store, cookie mode', () => {
   });
 });
 
+describe('profile changes', () => {
+  it('renames the stored user and keeps the token', () => {
+    const s = createSessionStore(memory(), memory(), false);
+    s.save('tok', user as never);
+    expect(s.rename('New Name')?.name).toBe('New Name');
+    expect(s.user()?.name).toBe('New Name');
+    expect(s.token()).toBe('tok');
+  });
+  it('does nothing when nobody is signed in', () => {
+    const local = memory();
+    expect(createSessionStore(local, memory(), true).rename('X')).toBeNull();
+    expect(local.data).toEqual({});
+  });
+});
+
 describe('why a session ended', () => {
   it('is reported once after an expiry, and the stored user is gone', () => {
     const local = memory();

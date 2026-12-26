@@ -5,6 +5,7 @@ import { Icon, IconName } from '../ui/Icon';
 import { User } from '../../types';
 import { AuditLog } from './AuditLog';
 import { AwsConnection } from './AwsConnection';
+import { NotificationSettings, ProfileSettings } from './AccountSettings';
 
 // shortcut: these actions have no backend endpoint (or credentials form) yet; enable them once main.py implements them
 const COMING_SOON = 'Coming soon: not connected to the backend yet';
@@ -22,7 +23,7 @@ const PROVIDERS = [
   { id: 'digitalocean', label: 'DigitalOcean', region: 'nyc3' },
 ];
 
-export const Settings: React.FC<{ currentUser?: User | null }> = ({ currentUser }) => {
+export const Settings: React.FC<{ currentUser?: User | null; onUserChange: (user: User) => void }> = ({ currentUser, onUserChange }) => {
   const [activeTab, setActiveTab] = useState('providers');
   const [connected, setConnected] = useState<string[]>([]);
   const [busy, setBusy] = useState('');
@@ -49,8 +50,9 @@ export const Settings: React.FC<{ currentUser?: User | null }> = ({ currentUser 
   };
   const tabs: { id: string; name: string; icon: IconName; demo?: boolean }[] = [
     { id: 'providers', name: 'Cloud providers', icon: 'inventory' },
+    { id: 'profile', name: 'Profile', icon: 'settings' },
+    { id: 'notifications', name: 'Notifications', icon: 'bell' },
     { id: 'security', name: 'Security', icon: 'shield', demo: true },
-    { id: 'notifications', name: 'Notifications', icon: 'bell', demo: true },
     { id: 'database', name: 'Database', icon: 'db', demo: true },
     { id: 'api', name: 'API keys', icon: 'cloud-key', demo: true },
   ];
@@ -58,13 +60,11 @@ export const Settings: React.FC<{ currentUser?: User | null }> = ({ currentUser 
   if (currentUser?.permissions.includes('manage_settings')) tabs.splice(1, 0, { id: 'aws', name: 'AWS account', icon: 'cloud-key' });
   if (currentUser?.permissions.includes('view_audit_logs')) tabs.push({ id: 'audit', name: 'Audit log', icon: 'shield' });
 
-  const notificationOptions = ['Cost alerts', 'Optimization recommendations', 'Security alerts'];
-
   const inputClass = 'w-full max-w-md rounded-md border border-line bg-surface px-3 py-2 text-sm text-fg placeholder:text-muted disabled:opacity-50';
 
   return (
     <div className="stagger space-y-6">
-      <PageHeader title="Settings" description="Provider connections, security, notifications and access for this workspace." />
+      <PageHeader title="Settings" description="Your profile and notifications, provider connections and access for this workspace." />
 
       <div className="grid gap-6 lg:grid-cols-[14rem_minmax(0,1fr)] lg:gap-8">
       <div role="tablist" aria-label="Settings sections" aria-orientation="vertical" className="flex gap-1 self-start overflow-x-auto lg:flex-col">
@@ -163,24 +163,8 @@ export const Settings: React.FC<{ currentUser?: User | null }> = ({ currentUser 
         </section>
       )}
 
-      {activeTab === 'notifications' && (
-        <section role="tabpanel" id="panel-notifications" aria-labelledby="tab-notifications" className="panel">
-          <div className="px-5 py-4">
-            <h2 className="font-display text-base font-semibold">Notification preferences</h2>
-            <p className="mt-1 text-sm text-muted">{DEMO_NOTICE}</p>
-          </div>
-          <ul className="divide-y divide-line border-t border-line">
-            {notificationOptions.map((label) => (
-              <li key={label}>
-                <label className="flex items-center justify-between gap-4 px-5 py-4 text-sm font-medium">
-                  {label}
-                  <input type="checkbox" className="h-4 w-4 rounded border-line accent-ember disabled:opacity-50" defaultChecked disabled />
-                </label>
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
+      {activeTab === 'notifications' && <NotificationSettings />}
+      {activeTab === 'profile' && currentUser && <ProfileSettings currentUser={currentUser} onUserChange={onUserChange} />}
 
       {activeTab === 'database' && (
         <section role="tabpanel" id="panel-database" aria-labelledby="tab-database" className="panel">
