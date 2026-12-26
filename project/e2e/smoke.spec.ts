@@ -132,3 +132,16 @@ test('an admin reviews a dry run before approving, and the audit log names who a
   await expect(page.getByText(/Approved and applied recommendation/).first()).toBeVisible();
   await expect(page.getByText(/Ran a dry run for recommendation/).first()).toBeVisible();
 });
+
+test('the overview sends a saving to review and never applies it directly', async ({ page }) => {
+  const applied: string[] = [];
+  page.on('request', (r) => r.url().endsWith('/apply') && applied.push(r.url()));
+  await signIn(page, 'admin@company.com');
+  const savings = page.getByRole('region', { name: 'Biggest open savings' });
+  await expect(savings.getByRole('listitem').first()).toBeVisible();
+  await expect(savings.getByRole('button', { name: 'Apply', exact: true })).toHaveCount(0);
+  await savings.getByRole('button', { name: /^Review / }).first().click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Recommendations' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Review dry run' }).first()).toBeVisible();
+  expect(applied).toEqual([]);
+});

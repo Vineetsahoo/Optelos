@@ -1,6 +1,4 @@
-import React, { useState } from 'react';
-import { Check } from 'lucide-react';
-import { apiService } from '../../services/apiService';
+import React from 'react';
 import { formatUsd } from '../../utils/format';
 import { Pill } from './Pill';
 import { priorityTone } from './priorityTone';
@@ -11,28 +9,11 @@ export interface RecommendationCardProps {
   impact: number;
   confidence: number;
   type: 'high' | 'medium' | 'low';
-  onApply?: (id: string) => void;
+  // applying needs a reviewed dry run, so this only takes the person to where that happens
+  onReview?: () => void;
 }
 
-export const RecommendationCard: React.FC<RecommendationCardProps> = ({ id, title, impact, confidence, type, onApply }) => {
-  const [status, setStatus] = useState<'idle' | 'applying' | 'applied'>('idle');
-  const [error, setError] = useState('');
-
-  const handleApply = async () => {
-    if (!id || status !== 'idle') return;
-    setStatus('applying');
-    setError('');
-    try {
-      await apiService.applyRecommendation(id);
-      setStatus('applied');
-      onApply?.(id);
-    } catch (err) {
-      console.error('Failed to apply recommendation:', err);
-      setStatus('idle');
-      setError("Couldn't apply. Your role may not allow this, or it was already applied.");
-    }
-  };
-
+export const RecommendationCard: React.FC<RecommendationCardProps> = ({ title, impact, confidence, type, onReview }) => {
   return (
     <li className="px-6 py-[18px]">
       <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
@@ -47,12 +28,10 @@ export const RecommendationCard: React.FC<RecommendationCardProps> = ({ id, titl
           <span className="font-display text-2xl font-extrabold text-mint">{formatUsd(impact)}</span>
           <span className="block text-xs text-muted">saved per month</span>
         </p>
-        <button onClick={handleApply} disabled={status !== 'idle'} className="btn btn-primary min-w-24">
-          {status === 'applied' && <Check className="h-4 w-4" aria-hidden="true" />}
-          {status === 'applied' ? 'Applied' : status === 'applying' ? 'Applying…' : 'Apply'}
+        <button onClick={onReview} aria-label={`Review ${title}`} className="btn btn-primary min-w-24">
+          Review
         </button>
       </div>
-      {error && <p role="alert" className="mt-2 text-sm text-risk">{error}</p>}
     </li>
   );
 };

@@ -209,9 +209,6 @@ export class ApiService {
     return this.get(`/playbooks/${playbookId}`);
   }
 
-  async generatePlaybook(recommendationId: string) {
-    return this.post('/playbooks/generate', undefined, { params: { recommendation_id: recommendationId } });
-  }
 
   async getAudit(before?: string) {
     const params = new URLSearchParams({ limit: '50' });
