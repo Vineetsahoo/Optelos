@@ -24,6 +24,16 @@ export type AwsSyncResult = SyncSummary & { regions: string[]; compute_optimizer
 export interface DryRunStep { resource: string; resource_id: string; action: string; from: string; to: string }
 export interface DryRun { id: string; recommendation_id: string; steps: DryRunStep[]; playbook: string; lint: string[]; contacts_cloud: boolean; expires_at: string }
 
+export interface Evidence {
+  metric: string;
+  value: string;
+  rule: string;
+  window: string;
+  price_source: string;
+  monthly_before: number;
+  monthly_after: number;
+}
+
 export interface BackendRecommendation {
   id: string;
   title: string;
@@ -39,6 +49,7 @@ export interface BackendRecommendation {
   playbook_template: string;
   created_at: string;
   status: string;
+  evidence?: Evidence | null;
 }
 
 export interface NotificationPrefs { cost_alerts: boolean; recommendations: boolean; security_alerts: boolean }

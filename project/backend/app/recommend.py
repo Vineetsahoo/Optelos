@@ -10,7 +10,7 @@ import hashlib
 from datetime import datetime, timedelta
 from typing import Optional
 
-from app.models import AIRecommendation, CloudResource
+from app.models import AIRecommendation, CloudResource, Evidence
 
 PRICES_AS_OF = "2026-12-25"
 PRICE_REGION = "us-east-1"
@@ -91,10 +91,21 @@ def _priority(impact: float) -> str:
     return "critical" if impact >= 1000 else "high" if impact >= 100 else "medium" if impact >= 25 else "low"
 
 
-def _rec(org_id: str, rule: str, r: CloudResource, **kw) -> AIRecommendation:
+def _price_source(r: CloudResource) -> str:
+    if _reports_cost(r):
+        return "Monthly cost reported for this resource"
+    source = f"AWS on-demand list price, {PRICE_REGION}, table dated {PRICES_AS_OF}"
+    return source if r.region == PRICE_REGION else f"{source} (the resource is in {r.region})"
+
+
+def _rec(org_id: str, rule: str, r: CloudResource, *, measured: tuple[str, str, str, str], **kw) -> AIRecommendation:
     key = hashlib.sha256(f"{org_id}|{rule}|{r.id}".encode()).hexdigest()[:24]
     impact = round(kw.pop("impact"), 2)
-    return AIRecommendation(id=f"rec-auto-{key}", impact=impact, priority=_priority(impact), resource_ids=[r.id],
+    metric, value, threshold, window = measured
+    before = round(monthly_price(r), 2)
+    proof = Evidence(metric=metric, value=value, rule=threshold, window=window, price_source=_price_source(r),
+                     monthly_before=before, monthly_after=round(before - impact, 2))
+    return AIRecommendation(id=f"rec-auto-{key}", impact=impact, evidence=proof, priority=_priority(impact), resource_ids=[r.id],
                             reasoning=kw.pop("evidence") + " " + _basis(r), created_at=datetime.now(), **kw)
 
 
@@ -104,6 +115,10 @@ def _cpu(r: CloudResource) -> Optional[float]:
 
 def _window(r: CloudResource) -> str:
     return " over 14 days" if r.metadata.get("source") == "aws" else ""
+
+
+def _cpu_window(r: CloudResource) -> str:
+    return "14 days" if r.metadata.get("source") == "aws" else "Not recorded"
 
 
 def _finding(r: CloudResource) -> str:
@@ -117,7 +132,7 @@ def _instance(org_id: str, r: CloudResource) -> Optional[AIRecommendation]:
     opt = r.metadata.get("compute_optimizer") or {}
     evidence = f"Average CPU {cpu:.1f}%{_window(r)} on {r.size}."
     if cpu < IDLE_CPU:
-        return _rec(org_id, "idle-instance", r, impact=price, title=f"Stop idle instance {r.name}", category="compute",
+        return _rec(org_id, "idle-instance", r, measured=("Average CPU", f"{cpu:.1f}%", f"Idle: under {IDLE_CPU:.0f}%", _cpu_window(r)), impact=price, title=f"Stop idle instance {r.name}", category="compute",
                     description=f"{r.name} ({r.size}, {r.region}) is nearly idle. Stopping it would save an estimated ${price:,.2f} a month.",
                     evidence=evidence, confidence=_confidence(r, 75, opt.get("idle") is True),
                     risks=["Check that nothing depends on it: batch hosts and standby servers can look idle",
@@ -126,7 +141,7 @@ def _instance(org_id: str, r: CloudResource) -> Optional[AIRecommendation]:
     step = _step_down_saving(r) if cpu < OVERSIZED_CPU else None
     if step:
         smaller, saving = step
-        return _rec(org_id, "oversized-instance", r, impact=saving, title=f"Resize {r.name} to {smaller}", category="compute",
+        return _rec(org_id, "oversized-instance", r, measured=("Average CPU", f"{cpu:.1f}%", f"Oversized: under {OVERSIZED_CPU:.0f}%", _cpu_window(r)), impact=saving, title=f"Resize {r.name} to {smaller}", category="compute",
                     description=f"{r.name} ({r.size}, {r.region}) uses a small share of its CPU. Moving to {smaller} would save an estimated ${saving:,.2f} a month.",
                     evidence=evidence, confidence=_confidence(r, 60, _finding(r) in ("overprovisioned", "notoptimized")),
                     risks=["Average CPU hides short peaks; check the maximum before resizing", "Resizing needs a stop and a start"],
@@ -138,7 +153,9 @@ def _volume(org_id: str, r: CloudResource) -> Optional[AIRecommendation]:
     price = monthly_price(r)
     if r.status != "available" or price is None or r.created_at > datetime.now() - timedelta(days=MIN_VOLUME_AGE_DAYS):
         return None
-    return _rec(org_id, "unattached-volume", r, impact=price, title=f"Remove unattached volume {r.name}", category="storage",
+    age = (datetime.now() - r.created_at).days
+    measured = ("Attachment", "Not attached", f"Unattached for more than {MIN_VOLUME_AGE_DAYS} days", f"Volume created {age} days ago")
+    return _rec(org_id, "unattached-volume", r, measured=measured, impact=price, title=f"Remove unattached volume {r.name}", category="storage",
                 description=f"{r.name} ({r.size}, {r.region}) is not attached to any instance. Removing it would save an estimated ${price:,.2f} a month.",
                 evidence=f"Volume state is available (not attached) and it is older than {MIN_VOLUME_AGE_DAYS} days.", confidence=_confidence(r, 90, False),
                 risks=["Take a snapshot first: deleting a volume cannot be undone", "A restore or failover process may expect it"],
@@ -150,7 +167,7 @@ def _database(org_id: str, r: CloudResource) -> Optional[AIRecommendation]:
     if r.status != "available" or cpu is None or cpu >= LOW_DB_CPU or not step:
         return None
     smaller, saving = step
-    return _rec(org_id, "low-use-database", r, impact=saving, title=f"Resize database {r.name} to {smaller}", category="database",
+    return _rec(org_id, "low-use-database", r, measured=("Average CPU", f"{cpu:.1f}%", f"Low use: under {LOW_DB_CPU:.0f}%", _cpu_window(r)), impact=saving, title=f"Resize database {r.name} to {smaller}", category="database",
                 description=f"{r.name} ({r.size}, {r.region}) uses little CPU. Moving to {smaller} would save an estimated ${saving:,.2f} a month.",
                 evidence=f"Average CPU {cpu:.1f}%{_window(r)} on {r.size}.", confidence=_confidence(r, 55, False),
                 risks=["Memory and connection limits were not checked, only CPU", "Resizing causes a short outage unless the database is Multi-AZ"],
