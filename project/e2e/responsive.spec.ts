@@ -44,3 +44,18 @@ test('touch targets on a phone are at least 24px tall (WCAG 2.2 minimum)', async
     .filter((x) => x.h < 24));
   expect(small).toEqual([]);
 });
+
+test('the waiting stamp never covers the bill text', async ({ page }) => {
+  for (const width of [375, 768, 1024, 1280, 1440]) {
+    await page.setViewportSize({ width, height: 800 });
+    if (width === 375) await signIn(page);
+    const text = page.getByText(/spent this month across/);
+    const stamp = page.getByText(/FOR A PERSON/);
+    await expect(stamp).toBeVisible();
+    await page.waitForTimeout(1200); // entrance animation
+    const a = (await text.boundingBox())!;
+    const b = (await stamp.boundingBox())!;
+    const overlap = a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+    expect(overlap, `overlap at ${width}px`).toBe(false);
+  }
+});
