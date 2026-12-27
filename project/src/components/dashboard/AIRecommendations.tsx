@@ -14,6 +14,8 @@ import { paginate, sortBy } from '../../utils/list';
 const usd = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 });
 const CATEGORIES = ['all', 'compute', 'storage', 'database'];
 const PAGE_SIZE = 20;
+// Cents in the evidence, so that now minus after visibly equals the saving
+const exact = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' });
 const PRIORITY_RANK: Record<string, number> = { critical: 4, high: 3, medium: 2, low: 1 };
 const ORDERS: Record<string, { label: string; key: (r: BackendRecommendation) => number }> = {
   impact: { label: 'Largest saving first', key: (r) => r.impact },
@@ -192,6 +194,27 @@ export const AIRecommendations: React.FC = () => {
                     <div>
                       <h3 className="font-medium">Why</h3>
                       <p className="mt-1 text-muted">{r.reasoning}</p>
+                    </div>
+                    <div>
+                      <h3 className="font-medium">Evidence</h3>
+                      {r.evidence ? (
+                        <dl className="mt-1 grid gap-x-6 gap-y-1 sm:grid-cols-[max-content_1fr]">
+                          {[
+                            [r.evidence.metric, r.evidence.value],
+                            ['Rule', r.evidence.rule],
+                            ['Time window', r.evidence.window],
+                            ['Price source', r.evidence.price_source],
+                            ['Cost each month', `${exact.format(r.evidence.monthly_before)} now, ${exact.format(r.evidence.monthly_after)} after`],
+                          ].map(([term, detail]) => (
+                            <React.Fragment key={term}>
+                              <dt className="text-muted">{term}</dt>
+                              <dd className="max-sm:mb-2">{detail}</dd>
+                            </React.Fragment>
+                          ))}
+                        </dl>
+                      ) : (
+                        <p className="mt-1 text-muted">No measurements are recorded for this one. Recommendations generated from synced resources include them.</p>
+                      )}
                     </div>
                     <div className="grid gap-5 sm:grid-cols-2">
                       <div>

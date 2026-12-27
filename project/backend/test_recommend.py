@@ -164,3 +164,40 @@ def test_generate_is_audited():
     h = hdr("admin@company.com")
     assert client.post("/api/recommendations/generate", headers=h).status_code == 200
     assert client.get("/api/audit", params={"action": "recommendations.generate"}, headers=h).json()
+
+
+# --- evidence: what each saving was worked out from --------------------------------------------
+@pytest.mark.parametrize("resource, metric, value, rule, window", [
+    (res(util=2.0), "Average CPU", "2.0%", "Idle: under 5%", "14 days"),
+    (res(util=20.0, size="m5.xlarge"), "Average CPU", "20.0%", "Oversized: under 30%", "14 days"),
+    (res(kind="ebs_volume", size="100GB", status="available", util=None, meta={"volume_type": "gp3", "size_gib": 100}),
+     "Attachment", "Not attached", "Unattached for more than 7 days", "Volume created 60 days ago"),
+    (res(kind="rds_instance", size="db.m5.xlarge", status="available", util=4.0, meta={"engine": "postgres"}),
+     "Average CPU", "4.0%", "Low use: under 10%", "14 days"),
+])
+def test_every_rule_records_its_evidence(resource, metric, value, rule, window):
+    rec = one(resource)
+    e = rec.evidence
+    assert (e.metric, e.value, e.rule, e.window) == (metric, value, rule, window)
+    assert recommend.PRICES_AS_OF in e.price_source and "us-east-1" in e.price_source
+    assert e.monthly_before - e.monthly_after == pytest.approx(rec.impact, abs=0.01)
+
+
+def test_evidence_names_a_reported_cost_and_a_missing_window():
+    e = one(res(util=2.0, cost=80.0, meta={"cost_known": True, "source": "sample"})).evidence
+    assert e.price_source == "Monthly cost reported for this resource"
+    assert (e.monthly_before, e.monthly_after, e.window) == (80.0, 0.0, "Not recorded")
+
+
+def test_evidence_says_when_another_regions_price_stands_in():
+    assert "ap-south-1" in one(res(util=2.0, region="ap-south-1")).evidence.price_source
+
+
+def test_generated_evidence_is_stored_and_served_and_samples_have_none():
+    repo.replace_aws_resources("org-demo", ["us-east-1"], [res(util=2.0, rid="aws-evid")])
+    admin = hdr("admin@company.com")
+    assert client.post("/api/recommendations/generate", headers=admin).status_code == 200
+    recs = client.get("/api/recommendations", headers=admin).json()
+    mine = next(r for r in recs if r["resource_ids"] == ["aws-evid"])
+    assert mine["evidence"]["value"] == "2.0%" and mine["evidence"]["monthly_after"] == 0
+    assert any(r["evidence"] is None for r in recs if not r["id"].startswith("rec-auto-"))

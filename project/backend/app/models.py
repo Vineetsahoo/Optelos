@@ -37,6 +37,17 @@ class CloudResource(BaseModel):
     metadata: Dict[str, Any] = {}
     
 
+class Evidence(BaseModel):
+    """What a saving was worked out from"""
+    metric: str
+    value: str
+    rule: str
+    window: str
+    price_source: str
+    monthly_before: float
+    monthly_after: float
+
+
 class AIRecommendation(BaseModel):
     id: str
     title: str
@@ -52,6 +63,7 @@ class AIRecommendation(BaseModel):
     playbook_template: str
     created_at: datetime
     status: str = "pending"
+    evidence: Optional[Evidence] = None
     
 
 class PlaybookExecution(BaseModel):

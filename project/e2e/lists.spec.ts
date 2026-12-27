@@ -74,3 +74,19 @@ test('monitoring: 1,000 alerts are paged and can be ordered by age or severity',
   await page.getByLabel('Sort alerts').selectOption('severity');
   await expect(items.first()).toContainText('Alert 998'); // the newest critical one
 });
+
+test('a recommendation shows the measurements behind it, or says there are none', async ({ page }) => {
+  await thousand(page, 'recommendations', (r, i) => ({
+    ...r, id: `rec${i}`, title: `Saving ${i}`, impact: 1000 - i, status: 'pending',
+    evidence: i === 0 ? { metric: 'Average CPU', value: '2.0%', rule: 'Idle: under 5%', window: '14 days', price_source: 'Monthly cost reported for this resource', monthly_before: 80, monthly_after: 0 } : null,
+  }));
+  await signIn(page);
+  await openSection(page, 'Recommendations');
+  const cards = page.locator('main li.panel');
+  await cards.nth(0).getByRole('button', { name: /Saving 0/ }).click();
+  for (const text of ['Average CPU', '2.0%', 'Idle: under 5%', '14 days', 'Monthly cost reported for this resource', '$80.00 now, $0.00 after']) {
+    await expect(cards.nth(0)).toContainText(text);
+  }
+  await cards.nth(1).getByRole('button', { name: /Saving 1/ }).click();
+  await expect(cards.nth(1)).toContainText('No measurements are recorded for this one');
+});

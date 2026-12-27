@@ -149,6 +149,7 @@ class RecommendationRow(Base):
     playbook_template: Mapped[str] = mapped_column(String(200))
     created_at: Mapped[datetime] = mapped_column(DateTime)
     status: Mapped[str] = mapped_column(String(16), default="pending", index=True)
+    evidence: Mapped[Optional[dict]] = mapped_column(JSONType, nullable=True)
 
 
 class DryRunRow(Base):
