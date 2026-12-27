@@ -71,6 +71,7 @@ test('an admin reads the audit log and a viewer is not offered it', async ({ pag
   await expect(panel.getByRole('table')).toBeVisible();
   await expect(panel.getByRole('cell', { name: 'Signed in', exact: true }).first()).toBeVisible();
   await page.getByRole('button', { name: 'Sign out' }).first().click();
+  await expect(page.getByRole('button', { name: /^Sign in to the demo/ })).toBeVisible(); // sign-out reloads the page
 
   const reg = await request.post('http://localhost:8000/api/auth/register', { data: { email: `a${Date.now()}@e2e.test`, name: 'Viewer', password: 'password123' } });
   await signIn(page, (await reg.json()).email);
@@ -107,6 +108,7 @@ test('an admin sets up the AWS connection step by step, and a viewer is not offe
   await expect(panel.getByRole('status')).toContainText('AWS connection removed');
   await expect(panel.getByRole('button', { name: 'Create connection' })).toBeVisible();
   await page.getByRole('button', { name: 'Sign out' }).first().click();
+  await expect(page.getByRole('button', { name: /^Sign in to the demo/ })).toBeVisible(); // sign-out reloads the page
 
   const reg = await request.post('http://localhost:8000/api/auth/register', { data: { email: `b${Date.now()}@e2e.test`, name: 'Viewer', password: 'password123' } });
   await signIn(page, (await reg.json()).email);
@@ -163,6 +165,7 @@ test('a name and notification choices survive signing out', async ({ page, reque
   await expect(page.getByText('Preferences saved.')).toBeVisible();
 
   await page.getByRole('button', { name: 'Sign out' }).first().click();
+  await expect(page.getByRole('button', { name: /^Sign in to the demo/ })).toBeVisible(); // sign-out reloads the page
   await signIn(page, email);
   await expect(page.locator('aside')).toContainText('After Rename');
   await openSection(page, 'Settings');

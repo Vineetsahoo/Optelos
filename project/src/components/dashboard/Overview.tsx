@@ -82,12 +82,12 @@ export const Overview: React.FC<{ onNavigate: (section: string) => void }> = ({ 
                   <CountUp value={data.total_monthly_cost} format={formatUsd} />
                 </div>
                 {list && <p className="max-w-[190px] pb-3 text-[15px] leading-snug text-[#5E584B]">spent this month across {list}.</p>}
+                {waiting > 0 && (
+                  <div className="mb-3 ml-auto mt-3 inline-block -rotate-[8deg] rounded-lg border-[3px] border-ember px-3.5 py-1.5 text-center font-display text-[15px] font-extrabold leading-tight tracking-wide text-[#A82F08]">
+                    {waiting} WAITING<br />FOR A PERSON
+                  </div>
+                )}
               </div>
-              {waiting > 0 && (
-                <div className="mt-3 inline-block -rotate-[8deg] rounded-lg border-[3px] border-ember px-3.5 py-1.5 text-center font-display text-[15px] font-extrabold leading-tight tracking-wide text-[#A82F08] sm:absolute sm:right-8 sm:top-[78px] sm:mt-0">
-                  {waiting} WAITING<br />FOR A PERSON
-                </div>
-              )}
               <dl className="mt-3.5 border-t-2 border-[#141210] pt-2">
                 {providers.map(([key, p]) => (
                   <div key={key} className="flex items-baseline gap-2.5 py-[7px] text-[17px]">
