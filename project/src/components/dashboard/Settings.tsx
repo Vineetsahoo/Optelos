@@ -31,7 +31,7 @@ export const Settings: React.FC<{ currentUser?: User | null; onUserChange: (user
 
   useEffect(() => {
     apiService.getProviders()
-      .then((r) => setConnected((r as { connected_providers: string[] }).connected_providers))
+      .then((r) => setConnected(r.connected_providers))
       .catch(() => setProviderError("Couldn't load provider status."));
   }, []);
 

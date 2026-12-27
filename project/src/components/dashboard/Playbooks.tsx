@@ -3,16 +3,8 @@ import { EmptyState } from '../ui/EmptyState';
 import { apiService } from '../../services/apiService';
 import { PageHeader } from '../ui/PageHeader';
 import { Icon } from '../ui/Icon';
+import type { Playbook } from '../../services/apiTypes';
 
-interface Playbook {
-  id: string;
-  name: string;
-  description: string;
-  content: string;
-  created_at: string;
-  updated_at: string;
-  created_by: string;
-}
 
 const date = new Intl.DateTimeFormat('en-US', { dateStyle: 'medium' });
 
@@ -31,7 +23,7 @@ export const Playbooks: React.FC = () => {
 
   useEffect(() => {
     apiService.getPlaybooks()
-      .then((p) => setPlaybooks(p as Playbook[]))
+      .then((p) => setPlaybooks(p))
       .catch(() => setError("Couldn't load playbooks. Check that the backend is running, then reload."))
       .finally(() => setLoading(false));
   }, []);

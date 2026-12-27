@@ -6,18 +6,8 @@ import { EmptyState } from '../ui/EmptyState';
 import { Skeleton } from '../ui/Skeleton';
 import { Pager } from '../ui/Pager';
 import { paginate, sortBy } from '../../utils/list';
+import type { Alert } from '../../services/apiTypes';
 
-interface Alert {
-  id: string;
-  type: string;
-  severity: string;
-  title: string;
-  message: string;
-  resource_id: string | null;
-  created_at: string;
-  acknowledged_at: string | null;
-  resolved_at: string | null;
-}
 
 const dateTime = new Intl.DateTimeFormat('en-US', { dateStyle: 'medium', timeStyle: 'short' });
 const SEVERITY_TONE: Record<string, string> = {
@@ -46,7 +36,7 @@ export const Monitoring: React.FC = () => {
     () =>
       apiService
         .getAlerts()
-        .then((a) => { setAlerts(a as Alert[]); setLoadError(''); })
+        .then((a) => { setAlerts(a); setLoadError(''); })
         .catch(() => setLoadError("Couldn't load alerts. Check that the backend is running, then reload."))
         .finally(() => setLoading(false)),
     [],

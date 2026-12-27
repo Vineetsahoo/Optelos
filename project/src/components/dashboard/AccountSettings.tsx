@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import { apiService, NotificationPrefs } from '../../services/apiService';
+import { apiService } from '../../services/apiService';
+import type { NotificationPrefs } from '../../services/apiTypes';
 import { session } from '../../services/session';
 import { apiMessage } from '../../utils/awsText';
 import { User } from '../../types';

@@ -4,20 +4,8 @@ import { EmptyState } from '../ui/EmptyState';
 import { Skeleton } from '../ui/Skeleton';
 import { PageHeader } from '../ui/PageHeader';
 import { StatStrip } from '../ui/StatStrip';
+import type { Execution } from '../../services/apiTypes';
 
-interface Execution {
-  id: string;
-  playbook_id: string;
-  status: string;
-  started_at: string | null;
-  completed_at: string | null;
-  duration: number | null;
-  resources_affected: string[];
-  actual_savings: number | null;
-  triggered_by: string;
-  approved_by: string | null;
-  error: string | null;
-}
 
 const POLL_MS = 3000;
 const dateTime = new Intl.DateTimeFormat('en-US', { dateStyle: 'medium', timeStyle: 'medium' });
@@ -74,7 +62,7 @@ export const Optimizations: React.FC = () => {
     () =>
       apiService
         .getExecutions()
-        .then((x) => { setExecutions(x as Execution[]); setError(''); })
+        .then((x) => { setExecutions(x); setError(''); })
         .catch(() => setError("Couldn't load executions. Check that the backend is running, then reload."))
         .finally(() => setLoading(false)),
     [],
