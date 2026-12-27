@@ -7,18 +7,8 @@ import { Icon } from '../ui/Icon';
 import { StatStrip } from '../ui/StatStrip';
 import { Pager } from '../ui/Pager';
 import { paginate, sortBy, SortDir } from '../../utils/list';
+import type { Resource } from '../../services/apiTypes';
 
-interface Resource {
-  id: string;
-  name: string;
-  type: string;
-  provider: string;
-  region: string;
-  size: string;
-  cost: number;
-  utilization: number;
-  status: string;
-}
 
 const PROVIDER_LABEL: Record<string, string> = { aws: 'AWS', azure: 'Azure', gcp: 'Google Cloud' };
 const money = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' });
@@ -56,7 +46,7 @@ export const CloudInventory: React.FC = () => {
     () =>
       apiService
         .getResources()
-        .then((r) => { setResources(r as Resource[]); setLoadError(''); })
+        .then((r) => { setResources(r); setLoadError(''); })
         .catch(() => setLoadError("Couldn't load resources. Check that the backend is running, then reload."))
         .finally(() => setLoading(false)),
     [],
@@ -68,7 +58,7 @@ export const CloudInventory: React.FC = () => {
     setSyncing(true);
     setNote('');
     try {
-      const res = (await apiService.syncResources(provider === 'all' ? undefined : provider)) as { resources_added: number };
+      const res = await apiService.syncResources(provider === 'all' ? undefined : provider);
       await load();
       setNote(res.resources_added ? `Sync finished: ${res.resources_added} new resource found.` : 'Sync finished: nothing new for this provider.');
     } catch {

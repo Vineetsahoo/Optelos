@@ -3,15 +3,8 @@ import { apiService } from './apiService';
 import { retryWhileWaking } from '../utils/coldStart';
 import { session } from './session';
 
-// Shape returned by the backend (snake_case)
-interface BackendUser extends Omit<User, 'createdAt' | 'lastLoginAt' | 'isActive'> {
-  created_at: string;
-  last_login_at?: string;
-  is_active: boolean;
-}
-
 export async function login(email: string, password: string): Promise<User> {
-  const res = (await retryWhileWaking(() => apiService.login(email, password))) as { access_token: string; user: BackendUser };
+  const res = await retryWhileWaking(() => apiService.login(email, password));
   const u = res.user;
   const user: User = {
     id: u.id,

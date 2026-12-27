@@ -2,6 +2,11 @@ import axios, { AxiosInstance, AxiosRequestConfig } from 'axios';
 import { COOKIE_MODE, session } from './session';
 import type { AuditEvent } from '../utils/auditText';
 import type { OptimizerSummary, SyncSummary } from '../utils/awsText';
+import type {
+  Alert, ApplyResult, BackendUser, CostMetric, CostShare, DryRun, Execution, ForecastPoint, GenerateResult, LoginResult,
+  Message, NotificationPrefs, OptimizationImpact, Overview, Playbook, ProviderStatus, Providers, Recommendation, Resource,
+  SyncResult,
+} from './apiTypes';
 
 export interface AwsConnection {
   role_arn: string | null;
@@ -19,40 +24,6 @@ export interface AwsConnection {
 export interface AwsConnectionView { connection: AwsConnection | null; server_configured: boolean; template: string | null }
 export interface AwsCost { period_start: string; period_end: string; total: number; currency: string; by_service: { service: string; amount: number }[]; fetched_at: string }
 export type AwsSyncResult = SyncSummary & { regions: string[]; compute_optimizer?: OptimizerSummary };
-
-// Shape of AIRecommendation as returned by backend/main.py
-export interface DryRunStep { resource: string; resource_id: string; action: string; from: string; to: string }
-export interface DryRun { id: string; recommendation_id: string; steps: DryRunStep[]; playbook: string; lint: string[]; contacts_cloud: boolean; expires_at: string }
-
-export interface Evidence {
-  metric: string;
-  value: string;
-  rule: string;
-  window: string;
-  price_source: string;
-  monthly_before: number;
-  monthly_after: number;
-}
-
-export interface BackendRecommendation {
-  id: string;
-  title: string;
-  description: string;
-  impact: number;
-  confidence: number;
-  priority: string;
-  category: string;
-  resource_ids: string[];
-  reasoning: string;
-  risks: string[];
-  estimated_time_hours: number;
-  playbook_template: string;
-  created_at: string;
-  status: string;
-  evidence?: Evidence | null;
-}
-
-export interface NotificationPrefs { cost_alerts: boolean; recommendations: boolean; security_alerts: boolean }
 
 export class ApiService {
   private api: AxiosInstance;
@@ -133,11 +104,11 @@ export class ApiService {
     if (provider && provider !== 'all') params.append('provider', provider);
     if (status) params.append('status', status);
     
-    return this.get(`/resources?${params.toString()}`);
+    return this.get<Resource[]>(`/resources?${params.toString()}`);
   }
 
   async syncResources(provider?: string) {
-    return this.post('/resources/sync', undefined, { params: { provider } });
+    return this.post<SyncResult>('/resources/sync', undefined, { params: { provider } });
   }
 
   async getRecommendations(priority?: string, category?: string) {
@@ -145,11 +116,11 @@ export class ApiService {
     if (priority) params.append('priority', priority);
     if (category) params.append('category', category);
     
-    return this.get<BackendRecommendation[]>(`/recommendations?${params.toString()}`);
+    return this.get<Recommendation[]>(`/recommendations?${params.toString()}`);
   }
 
   async generateRecommendations() {
-    return this.post('/recommendations/generate');
+    return this.post<GenerateResult>('/recommendations/generate');
   }
 
   async dryRunRecommendation(recommendationId: string) {
@@ -157,18 +128,18 @@ export class ApiService {
   }
 
   async applyRecommendation(recommendationId: string, dryRunId: string) {
-    return this.post(`/recommendations/${recommendationId}/apply`, { dry_run_id: dryRunId });
+    return this.post<ApplyResult>(`/recommendations/${recommendationId}/apply`, { dry_run_id: dryRunId });
   }
 
   async getExecutions(status?: string) {
     const params = new URLSearchParams();
     if (status) params.append('status', status);
     
-    return this.get(`/executions?${params.toString()}`);
+    return this.get<Execution[]>(`/executions?${params.toString()}`);
   }
 
   async getExecution(executionId: string) {
-    return this.get(`/executions/${executionId}`);
+    return this.get<Execution>(`/executions/${executionId}`);
   }
 
   async getAlerts(severity?: string, resolved?: boolean) {
@@ -176,15 +147,15 @@ export class ApiService {
     if (severity) params.append('severity', severity);
     if (resolved !== undefined) params.append('resolved', resolved.toString());
     
-    return this.get(`/alerts?${params.toString()}`);
+    return this.get<Alert[]>(`/alerts?${params.toString()}`);
   }
 
   async acknowledgeAlert(alertId: string) {
-    return this.post(`/alerts/${alertId}/acknowledge`);
+    return this.post<Message>(`/alerts/${alertId}/acknowledge`);
   }
 
   async resolveAlert(alertId: string) {
-    return this.post(`/alerts/${alertId}/resolve`);
+    return this.post<Message>(`/alerts/${alertId}/resolve`);
   }
 
   async getCostMetrics(provider?: string, days: number = 30) {
@@ -192,34 +163,34 @@ export class ApiService {
     if (provider && provider !== 'all') params.append('provider', provider);
     params.append('days', days.toString());
     
-    return this.get(`/analytics/cost-metrics?${params.toString()}`);
+    return this.get<CostMetric[]>(`/analytics/cost-metrics?${params.toString()}`);
   }
 
   async getCostBreakdown(provider?: string) {
     const params = new URLSearchParams();
     if (provider && provider !== 'all') params.append('provider', provider);
     
-    return this.get(`/analytics/cost-breakdown?${params.toString()}`);
+    return this.get<CostShare[]>(`/analytics/cost-breakdown?${params.toString()}`);
   }
 
   async getOptimizationImpact() {
-    return this.get('/analytics/optimization-impact');
+    return this.get<OptimizationImpact>('/analytics/optimization-impact');
   }
 
   async getSavingsForecast(months: number = 12) {
-    return this.get(`/analytics/savings-forecast?months=${months}`);
+    return this.get<ForecastPoint[]>(`/analytics/savings-forecast?months=${months}`);
   }
 
   async getDashboardOverview() {
-    return this.get('/dashboard/overview');
+    return this.get<Overview>('/dashboard/overview');
   }
 
   async getPlaybooks() {
-    return this.get('/playbooks');
+    return this.get<Playbook[]>('/playbooks');
   }
 
   async getPlaybook(playbookId: string) {
-    return this.get(`/playbooks/${playbookId}`);
+    return this.get<Playbook>(`/playbooks/${playbookId}`);
   }
 
 
@@ -242,7 +213,7 @@ export class ApiService {
   }
 
   async deleteAwsConnection() {
-    return this.delete('/aws/connection');
+    return this.delete<Message>('/aws/connection');
   }
 
   async syncAws(regions: string[]) {
@@ -258,15 +229,15 @@ export class ApiService {
   }
 
   async getProviders() {
-    return this.get('/providers');
+    return this.get<Providers>('/providers');
   }
 
   async connectProvider(provider: string, credentials: unknown) {
-    return this.post(`/providers/${provider}/connect`, credentials);
+    return this.post<ProviderStatus>(`/providers/${provider}/connect`, credentials);
   }
 
   async disconnectProvider(provider: string) {
-    return this.delete(`/providers/${provider}/disconnect`);
+    return this.delete<ProviderStatus>(`/providers/${provider}/disconnect`);
   }
 
   // Personal settings
@@ -284,23 +255,23 @@ export class ApiService {
 
   // Authentication methods
   async login(email: string, password: string) {
-    return this.post('/auth/login', { email, password });
+    return this.post<LoginResult>('/auth/login', { email, password });
   }
 
   async register(email: string, name: string, password: string, role: string = 'viewer') {
-    return this.post('/auth/register', { email, name, password, role });
+    return this.post<BackendUser>('/auth/register', { email, name, password, role });
   }
 
   async getCurrentUser() {
-    return this.get('/auth/me');
+    return this.get<BackendUser>('/auth/me');
   }
 
   async logout() {
-    return this.post('/auth/logout');
+    return this.post<Message>('/auth/logout');
   }
 
   async logoutAll() {
-    return this.post('/auth/logout-all');
+    return this.post<Message>('/auth/logout-all');
   }
 }
 

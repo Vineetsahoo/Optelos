@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { apiService, BackendRecommendation, DryRun } from '../../services/apiService';
+import { apiService } from '../../services/apiService';
+import type { DryRun, Recommendation } from '../../services/apiTypes';
 import { PageHeader } from '../ui/PageHeader';
 import { CountUp } from '../ui/CountUp';
 import { EmptyState } from '../ui/EmptyState';
@@ -17,7 +18,7 @@ const PAGE_SIZE = 20;
 // Cents in the evidence, so that now minus after visibly equals the saving
 const exact = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' });
 const PRIORITY_RANK: Record<string, number> = { critical: 4, high: 3, medium: 2, low: 1 };
-const ORDERS: Record<string, { label: string; key: (r: BackendRecommendation) => number }> = {
+const ORDERS: Record<string, { label: string; key: (r: Recommendation) => number }> = {
   impact: { label: 'Largest saving first', key: (r) => r.impact },
   confidence: { label: 'Most certain first', key: (r) => r.confidence },
   priority: { label: 'Highest priority first', key: (r) => PRIORITY_RANK[r.priority] ?? 0 },
@@ -30,7 +31,7 @@ const blank: CardState = { open: false, busy: '', plan: null, error: '' };
 const NOT_ALLOWED = 'Your role does not allow this.';
 
 export const AIRecommendations: React.FC = () => {
-  const [recs, setRecs] = useState<BackendRecommendation[]>([]);
+  const [recs, setRecs] = useState<Recommendation[]>([]);
   const [category, setCategory] = useState('all');
   const [status, setStatus] = useState('all');
   const [order, setOrder] = useState('impact');
@@ -62,7 +63,7 @@ export const AIRecommendations: React.FC = () => {
     setPageError('');
     setNotice('');
     try {
-      const res = (await apiService.generateRecommendations()) as { count?: number };
+      const res = await apiService.generateRecommendations();
       await load();
       setNotice(res?.count ? `Found ${res.count} ${res.count === 1 ? 'saving' : 'savings'} in your resources.` : 'No savings found. Instances need CPU data from a sync, and volumes must be unattached for 7 days.');
     } catch {

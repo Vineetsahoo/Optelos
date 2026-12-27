@@ -1,14 +1,8 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { apiService } from '../../services/apiService';
 import { PageHeader } from '../ui/PageHeader';
+import type { CostMetric, CostShare, ForecastPoint, OptimizationImpact } from '../../services/apiTypes';
 
-interface CostMetric { timestamp: string; provider: string; service: string; cost: number; utilization: number; resource_count: number }
-interface BreakdownItem { provider: string; service: string; cost: number; percentage: number }
-interface Impact {
-  total_savings: number; monthly_savings: number; optimizations_completed: number; optimizations_pending: number;
-  success_rate: number; top_categories: { category: string; savings: number; count: number }[];
-}
-interface ForecastPoint { month: number; projected_savings: number; confidence: number }
 
 const PROVIDER_LABEL: Record<string, string> = { aws: 'AWS', azure: 'Azure', gcp: 'Google Cloud' };
 const money = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 });
@@ -72,8 +66,8 @@ export const Analytics: React.FC = () => {
   const [provider, setProvider] = useState('all');
   const [days, setDays] = useState(30);
   const [metrics, setMetrics] = useState<CostMetric[]>([]);
-  const [breakdown, setBreakdown] = useState<BreakdownItem[]>([]);
-  const [impact, setImpact] = useState<Impact | null>(null);
+  const [breakdown, setBreakdown] = useState<CostShare[]>([]);
+  const [impact, setImpact] = useState<OptimizationImpact | null>(null);
   const [forecast, setForecast] = useState<ForecastPoint[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -88,7 +82,7 @@ export const Analytics: React.FC = () => {
     ])
       .then(([m, b, i, f]) => {
         if (!live) return;
-        setMetrics(m as CostMetric[]); setBreakdown(b as BreakdownItem[]); setImpact(i as Impact); setForecast(f as ForecastPoint[]);
+        setMetrics(m); setBreakdown(b); setImpact(i); setForecast(f);
         setError('');
       })
       .catch(() => live && setError("Couldn't load analytics. Check that the backend is running, then reload."))

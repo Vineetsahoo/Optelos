@@ -8,16 +8,8 @@ import { Ring } from '../ui/Ring';
 import { Pill } from '../ui/Pill';
 import { Skeleton } from '../ui/Skeleton';
 import { formatUsd } from '../../utils/format';
+import type { Overview as OverviewData } from '../../services/apiTypes';
 
-interface OverviewData {
-  total_monthly_cost: number;
-  total_resources: number;
-  pending_recommendations: number;
-  potential_monthly_savings: number;
-  optimization_score: number;
-  recent_alerts: number;
-  provider_breakdown: Record<string, { count: number; cost: number; utilization: number }>;
-}
 
 const providerLabel: Record<string, string> = { aws: 'AWS', azure: 'Azure', gcp: 'Google Cloud' };
 const providerMarker: Record<string, string> = { aws: 'bg-[#B7791F]', azure: 'bg-[#2F6FB5]', gcp: 'bg-[#1B8A8F]' };
@@ -29,7 +21,7 @@ export const Overview: React.FC<{ onNavigate: (section: string) => void }> = ({ 
 
   useEffect(() => {
     apiService.getDashboardOverview()
-      .then((d) => setData(d as OverviewData))
+      .then((d) => setData(d))
       .catch(() => setError("Couldn't load the overview. Check that the backend is running, then reload."));
     apiService.getRecommendations()
       .then((recs) => setTopRecommendations(recs
