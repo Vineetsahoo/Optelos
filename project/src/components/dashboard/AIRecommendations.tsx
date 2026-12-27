@@ -8,9 +8,19 @@ import { Icon } from '../ui/Icon';
 import { Pill } from '../ui/Pill';
 import { priorityTone } from '../ui/priorityTone';
 import { apiMessage } from '../../utils/awsText';
+import { Pager } from '../ui/Pager';
+import { paginate, sortBy } from '../../utils/list';
 
 const usd = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 });
 const CATEGORIES = ['all', 'compute', 'storage', 'database'];
+const PAGE_SIZE = 20;
+const PRIORITY_RANK: Record<string, number> = { critical: 4, high: 3, medium: 2, low: 1 };
+const ORDERS: Record<string, { label: string; key: (r: BackendRecommendation) => number }> = {
+  impact: { label: 'Largest saving first', key: (r) => r.impact },
+  confidence: { label: 'Most certain first', key: (r) => r.confidence },
+  priority: { label: 'Highest priority first', key: (r) => PRIORITY_RANK[r.priority] ?? 0 },
+};
+const selectClass = 'rounded-full border border-line bg-surface px-4 py-2.5 text-sm text-fg focus:border-ember focus:outline-none';
 const confidenceColor = (c: number) => (c >= 90 ? 'text-mint' : c >= 70 ? 'text-warn' : 'text-risk');
 
 interface CardState { open: boolean; busy: '' | 'dry' | 'apply'; plan: DryRun | null; error: string }
@@ -20,6 +30,9 @@ const NOT_ALLOWED = 'Your role does not allow this.';
 export const AIRecommendations: React.FC = () => {
   const [recs, setRecs] = useState<BackendRecommendation[]>([]);
   const [category, setCategory] = useState('all');
+  const [status, setStatus] = useState('all');
+  const [order, setOrder] = useState('impact');
+  const [page, setPage] = useState(1);
   const [loading, setLoading] = useState(true);
   const [generating, setGenerating] = useState(false);
   const [pageError, setPageError] = useState('');
@@ -80,7 +93,9 @@ export const AIRecommendations: React.FC = () => {
     }
   };
 
-  const shown = (category === 'all' ? recs : recs.filter((r) => r.category === category)).slice().sort((a, b) => b.impact - a.impact);
+  const statuses = [...new Set(recs.map((r) => r.status))].sort();
+  const found = recs.filter((r) => (category === 'all' || r.category === category) && (status === 'all' || r.status === status));
+  const shown = paginate(sortBy(found, ORDERS[order].key, 'desc'), page, PAGE_SIZE);
   const open = recs.filter((r) => r.status === 'pending');
   const potential = open.reduce((s, r) => s + r.impact, 0);
 
@@ -105,12 +120,23 @@ export const AIRecommendations: React.FC = () => {
       <div className="mb-4 flex flex-wrap gap-2" role="group" aria-label="Filter by category">
         {CATEGORIES.map((c) => (
           <button
-            key={c} onClick={() => setCategory(c)} aria-pressed={category === c}
+            key={c} onClick={() => { setCategory(c); setPage(1); }} aria-pressed={category === c}
             className={`btn capitalize ${category === c ? 'btn-primary' : 'btn-quiet'}`}
           >
             {c === 'all' ? 'All' : c} ({c === 'all' ? recs.length : recs.filter((r) => r.category === c).length})
           </button>
         ))}
+        <div className="ml-auto flex flex-wrap gap-2">
+          <label htmlFor="rec-status" className="sr-only">Status</label>
+          <select id="rec-status" value={status} onChange={(e) => { setStatus(e.target.value); setPage(1); }} className={`${selectClass} capitalize`}>
+            <option value="all">All statuses</option>
+            {statuses.map((s) => <option key={s} value={s}>{s}</option>)}
+          </select>
+          <label htmlFor="rec-order" className="sr-only">Sort recommendations</label>
+          <select id="rec-order" value={order} onChange={(e) => { setOrder(e.target.value); setPage(1); }} className={selectClass}>
+            {Object.entries(ORDERS).map(([v, o]) => <option key={v} value={v}>{o.label}</option>)}
+          </select>
+        </div>
       </div>
 
       {notice && <p role="status" className="mb-4 text-sm text-muted">{notice}</p>}
@@ -120,16 +146,17 @@ export const AIRecommendations: React.FC = () => {
           <span role="status" className="sr-only">Loading…</span>
           <Skeleton className="h-5 w-2/3" /><Skeleton className="h-4 w-full" /><Skeleton className="h-5 w-1/2" />
         </div>
-      ) : shown.length === 0 ? (
+      ) : found.length === 0 ? (
         <div className="panel">
           <EmptyState
-            title={recs.length === 0 ? 'No recommendations yet' : `No ${category} recommendations`}
-            hint={recs.length === 0 ? 'Generate new ones to see ranked savings.' : 'Pick another category.'}
+            title={recs.length === 0 ? 'No recommendations yet' : 'No recommendations match these filters'}
+            hint={recs.length === 0 ? 'Generate new ones to see ranked savings.' : 'Change the category or status.'}
           />
         </div>
       ) : (
         <ul className="space-y-3">
-          {shown.map((r, i) => {
+          {shown.items.map((r, i) => {
+            const rank = shown.from + i;
             const s = cards[r.id] ?? blank;
             const applied = r.status !== 'pending';
             return (
@@ -139,7 +166,7 @@ export const AIRecommendations: React.FC = () => {
                     onClick={() => patch(r.id, { open: !s.open })} aria-expanded={s.open} aria-controls={`rec-${r.id}`}
                     className="flex min-w-0 flex-1 basis-56 items-start gap-3 text-left"
                   >
-                    <span className={`mt-0.5 w-7 shrink-0 font-display text-2xl font-extrabold leading-none ${i === 0 ? 'text-ember' : 'text-muted'}`} aria-hidden="true">{i + 1}</span>
+                    <span className={`mt-0.5 min-w-7 shrink-0 font-display text-2xl font-extrabold leading-none ${rank === 1 ? 'text-ember' : 'text-muted'}`} aria-hidden="true">{rank}</span>
                     <span className="min-w-0">
                       <span className="block font-display text-[17px] font-bold leading-snug">{r.title}</span>
                       <span className="mt-0.5 block text-sm text-muted">{r.description}</span>
@@ -206,6 +233,7 @@ export const AIRecommendations: React.FC = () => {
           })}
         </ul>
       )}
+      {!loading && <Pager {...shown} onPage={setPage} label="Recommendation pages" />}
     </div>
   );
 };

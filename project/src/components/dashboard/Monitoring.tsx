@@ -4,6 +4,8 @@ import { PageHeader } from '../ui/PageHeader';
 import { CountUp } from '../ui/CountUp';
 import { EmptyState } from '../ui/EmptyState';
 import { Skeleton } from '../ui/Skeleton';
+import { Pager } from '../ui/Pager';
+import { paginate, sortBy } from '../../utils/list';
 
 interface Alert {
   id: string;
@@ -26,12 +28,17 @@ const EDGE: Record<string, string> = {
 };
 const selectClass = 'rounded-full border border-line bg-surface px-4 py-2.5 text-sm text-fg focus:border-ember focus:outline-none';
 
+const PAGE_SIZE = 25;
+const SEVERITY_RANK: Record<string, number> = { critical: 6, high: 5, error: 4, warning: 3, medium: 2, low: 1 };
+
 export const Monitoring: React.FC = () => {
   const [alerts, setAlerts] = useState<Alert[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
   const [severity, setSeverity] = useState('all');
   const [state, setState] = useState('open');
+  const [order, setOrder] = useState('newest');
+  const [page, setPage] = useState(1);
   const [busyId, setBusyId] = useState('');
   const [actionError, setActionError] = useState<{ id: string; text: string } | null>(null);
 
@@ -68,12 +75,15 @@ export const Monitoring: React.FC = () => {
   };
 
   const severities = useMemo(() => Array.from(new Set(alerts.map((a) => a.severity))).sort(), [alerts]);
-  const rows = useMemo(
-    () => alerts.filter((a) =>
+  const rows = useMemo(() => {
+    const found = alerts.filter((a) =>
       (severity === 'all' || a.severity === severity) &&
-      (state === 'all' || (state === 'open' ? !a.resolved_at : !!a.resolved_at))),
-    [alerts, severity, state]
-  );
+      (state === 'all' || (state === 'open' ? !a.resolved_at : !!a.resolved_at)));
+    const byAge = sortBy(found, (a) => Date.parse(a.created_at), order === 'oldest' ? 'asc' : 'desc');
+    // Sorting keeps ties in order, so equal severities stay newest first
+    return order === 'severity' ? sortBy(byAge, (a) => SEVERITY_RANK[a.severity] ?? 0, 'desc') : byAge;
+  }, [alerts, severity, state, order]);
+  const shown = paginate(rows, page, PAGE_SIZE);
   const openCount = alerts.filter((a) => !a.resolved_at).length;
   const unackCount = alerts.filter((a) => !a.resolved_at && !a.acknowledged_at).length;
 
@@ -97,15 +107,21 @@ export const Monitoring: React.FC = () => {
 
       <div className="mt-6 flex flex-wrap gap-3">
         <label htmlFor="mon-severity" className="sr-only">Severity</label>
-        <select id="mon-severity" value={severity} onChange={(e) => setSeverity(e.target.value)} className={selectClass}>
+        <select id="mon-severity" value={severity} onChange={(e) => { setSeverity(e.target.value); setPage(1); }} className={selectClass}>
           <option value="all">All severities</option>
           {severities.map((s) => <option key={s} value={s}>{s.charAt(0).toUpperCase() + s.slice(1)}</option>)}
         </select>
         <label htmlFor="mon-state" className="sr-only">Status</label>
-        <select id="mon-state" value={state} onChange={(e) => setState(e.target.value)} className={selectClass}>
+        <select id="mon-state" value={state} onChange={(e) => { setState(e.target.value); setPage(1); }} className={selectClass}>
           <option value="open">Unresolved</option>
           <option value="resolved">Resolved</option>
           <option value="all">All alerts</option>
+        </select>
+        <label htmlFor="mon-order" className="sr-only">Sort alerts</label>
+        <select id="mon-order" value={order} onChange={(e) => { setOrder(e.target.value); setPage(1); }} className={selectClass}>
+          <option value="newest">Newest first</option>
+          <option value="oldest">Oldest first</option>
+          <option value="severity">Most severe first</option>
         </select>
       </div>
 
@@ -126,7 +142,7 @@ export const Monitoring: React.FC = () => {
           </div>
         ) : (
           <ul className="space-y-3">
-            {rows.map((a) => (
+            {shown.items.map((a) => (
               <li key={a.id} className="panel relative overflow-hidden py-5 pl-7 pr-6">
                 <span className={`absolute inset-y-0 left-0 w-1 ${EDGE[a.severity] ?? 'bg-muted'}`} aria-hidden="true" />
                 <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
@@ -163,6 +179,7 @@ export const Monitoring: React.FC = () => {
             ))}
           </ul>
         )}
+        {!loadError && !loading && <Pager {...shown} onPage={setPage} label="Alert pages" />}
       </section>
     </div>
   );

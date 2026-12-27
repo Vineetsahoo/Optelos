@@ -5,6 +5,8 @@ import { Skeleton } from '../ui/Skeleton';
 import { PageHeader } from '../ui/PageHeader';
 import { Icon } from '../ui/Icon';
 import { StatStrip } from '../ui/StatStrip';
+import { Pager } from '../ui/Pager';
+import { paginate, sortBy, SortDir } from '../../utils/list';
 
 interface Resource {
   id: string;
@@ -26,12 +28,27 @@ const LOW_UTILIZATION = 30;
 const utilizationTone = (u: number) =>
   u >= 70 ? { bar: 'bg-mint', text: 'text-mint' } : u >= LOW_UTILIZATION ? { bar: 'bg-warn', text: 'text-warn' } : { bar: 'bg-risk', text: 'text-risk' };
 
+const PAGE_SIZE = 50;
+type SortKey = 'name' | 'provider' | 'region' | 'size' | 'cost' | 'utilization' | 'status';
+const COLUMNS: { key: SortKey; label: string; className: string }[] = [
+  { key: 'name', label: 'Resource', className: 'pl-5' },
+  { key: 'provider', label: 'Provider', className: '' },
+  { key: 'region', label: 'Region', className: '' },
+  { key: 'size', label: 'Size', className: '' },
+  { key: 'cost', label: 'Cost / month', className: 'text-right' },
+  { key: 'utilization', label: 'Utilization', className: '' },
+  { key: 'status', label: 'Status', className: 'pr-5' },
+];
+
 export const CloudInventory: React.FC = () => {
   const [resources, setResources] = useState<Resource[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
   const [search, setSearch] = useState('');
   const [provider, setProvider] = useState('all');
+  const [status, setStatus] = useState('all');
+  const [sort, setSort] = useState<{ key: SortKey; dir: SortDir } | null>(null);
+  const [page, setPage] = useState(1);
   const [syncing, setSyncing] = useState(false);
   const [note, setNote] = useState('');
 
@@ -61,12 +78,23 @@ export const CloudInventory: React.FC = () => {
     }
   };
 
+  const statuses = useMemo(() => [...new Set(resources.map((r) => r.status))].sort(), [resources]);
   const rows = useMemo(() => {
     const q = search.trim().toLowerCase();
-    return resources.filter(
-      (r) => (provider === 'all' || r.provider === provider) && (!q || r.name.toLowerCase().includes(q) || r.type.toLowerCase().includes(q))
+    const found = resources.filter(
+      (r) => (provider === 'all' || r.provider === provider) && (status === 'all' || r.status === status) &&
+        (!q || r.name.toLowerCase().includes(q) || r.type.toLowerCase().includes(q))
     );
-  }, [resources, search, provider]);
+    return sort ? sortBy(found, (r) => r[sort.key], sort.dir) : found;
+  }, [resources, search, provider, status, sort]);
+  const shown = paginate(rows, page, PAGE_SIZE);
+
+  // Numbers start with the largest first, text with A first; a second press reverses
+  const toggleSort = (key: SortKey) => {
+    const first: SortDir = key === 'cost' || key === 'utilization' ? 'desc' : 'asc';
+    setSort((s) => (s?.key === key ? { key, dir: s.dir === 'asc' ? 'desc' : 'asc' } : { key, dir: first }));
+    setPage(1);
+  };
 
   const totalCost = rows.reduce((s, r) => s + r.cost, 0);
   const avgUtil = rows.length ? Math.round(rows.reduce((s, r) => s + r.utilization, 0) / rows.length) : 0;
@@ -97,18 +125,26 @@ export const CloudInventory: React.FC = () => {
           <Icon name="search" className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" />
           <label htmlFor="inv-search" className="sr-only">Search resources</label>
           <input
-            id="inv-search" type="search" value={search} onChange={(e) => setSearch(e.target.value)}
+            id="inv-search" type="search" value={search} onChange={(e) => { setSearch(e.target.value); setPage(1); }}
             placeholder="Search by name or type…" autoComplete="off" spellCheck={false}
             className="w-full rounded-xl border border-line bg-surface py-2.5 pl-11 pr-4 text-sm placeholder:text-muted focus:border-ember focus:outline-none"
           />
         </div>
         <label htmlFor="inv-provider" className="sr-only">Provider</label>
         <select
-          id="inv-provider" value={provider} onChange={(e) => setProvider(e.target.value)}
+          id="inv-provider" value={provider} onChange={(e) => { setProvider(e.target.value); setPage(1); }}
           className="rounded-xl border border-line bg-surface px-4 py-2.5 text-sm text-fg focus:border-ember focus:outline-none"
         >
           <option value="all">All providers</option>
           {Object.entries(PROVIDER_LABEL).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+        </select>
+        <label htmlFor="inv-status" className="sr-only">Status</label>
+        <select
+          id="inv-status" value={status} onChange={(e) => { setStatus(e.target.value); setPage(1); }}
+          className="rounded-xl border border-line bg-surface px-4 py-2.5 text-sm text-fg focus:border-ember focus:outline-none"
+        >
+          <option value="all">All statuses</option>
+          {statuses.map((s) => <option key={s} value={s}>{s}</option>)}
         </select>
       </div>
 
@@ -125,23 +161,27 @@ export const CloudInventory: React.FC = () => {
             <Skeleton className="h-5 w-full" /><Skeleton className="h-5 w-full" /><Skeleton className="h-5 w-2/3" />
           </div>
         ) : rows.length === 0 ? (
-          <EmptyState title="No resources match" hint="Clear the search or pick another provider." />
+          <EmptyState title="No resources match" hint="Clear the search or change the filters." />
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full min-w-[820px]">
               <thead className="border-b border-line">
                 <tr>
-                  <th className="th pl-5" scope="col">Resource</th>
-                  <th className="th" scope="col">Provider</th>
-                  <th className="th" scope="col">Region</th>
-                  <th className="th" scope="col">Size</th>
-                  <th className="th text-right" scope="col">Cost / month</th>
-                  <th className="th" scope="col">Utilization</th>
-                  <th className="th pr-5" scope="col">Status</th>
+                  {COLUMNS.map((c) => {
+                    const dir = sort?.key === c.key ? sort.dir : null;
+                    return (
+                      <th key={c.key} scope="col" aria-sort={dir ? (dir === 'asc' ? 'ascending' : 'descending') : undefined} className={`th ${c.className}`}>
+                        <button type="button" onClick={() => toggleSort(c.key)} className={`inline-flex min-h-6 items-center gap-1.5 font-[inherit] ${dir ? 'text-fg' : ''}`}>
+                          {c.label}
+                          <Icon name="chev" className={`h-3.5 w-3.5 ${dir === 'asc' ? 'rotate-180' : dir ? '' : 'opacity-30'}`} />
+                        </button>
+                      </th>
+                    );
+                  })}
                 </tr>
               </thead>
               <tbody className="divide-y divide-line">
-                {rows.map((r) => (
+                {shown.items.map((r) => (
                   <tr key={r.id} className="relative">
                     <th scope="row" className="td relative pl-5 text-left font-normal">
                       {r.utilization < LOW_UTILIZATION && <span aria-hidden="true" className="absolute inset-y-2.5 left-0 w-[3px] rounded-r bg-risk" />}
@@ -167,6 +207,7 @@ export const CloudInventory: React.FC = () => {
             </table>
           </div>
         )}
+        {!loadError && !loading && <div className="border-t border-line empty:hidden"><Pager {...shown} onPage={setPage} label="Resource pages" /></div>}
       </section>
     </div>
   );
