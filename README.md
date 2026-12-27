@@ -1,173 +1,207 @@
-# Optelos – AI Cloud Cost Optimizer
+<div align="center">
+  <img src="docs/images/logo.svg" alt="Optelos logo" width="96" height="96">
+  <h1>Optelos</h1>
+  <p><strong>Audit the bill. Keep the change.</strong><br>Cloud spend read like a receipt: the waste is struck out, and a person approves each fix.</p>
+  <p>
+    <img alt="Node.js 22" src="https://img.shields.io/badge/Node.js-22-0B0B0C">
+    <img alt="React 18" src="https://img.shields.io/badge/React-18-0B0B0C">
+    <img alt="Python 3.12" src="https://img.shields.io/badge/Python-3.12-0B0B0C">
+    <img alt="FastAPI" src="https://img.shields.io/badge/API-FastAPI-0B0B0C">
+    <img alt="PostgreSQL or SQLite" src="https://img.shields.io/badge/PostgreSQL-or_SQLite-0B0B0C">
+    <a href="https://github.com/Vineetsahoo/Optelos/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/Vineetsahoo/Optelos/actions/workflows/ci.yml/badge.svg"></a>
+    <a href="LICENSE"><img alt="MIT licence" src="https://img.shields.io/badge/licence-MIT-FF5B1F"></a>
+  </p>
+  <p>
+    <a href="https://optelos.vercel.app">Live demo</a> |
+    <a href="#features">Features</a> |
+    <a href="#run-it-on-your-computer">Run it</a> |
+    <a href="#put-it-online">Put it online</a> |
+    <a href="TESTING.md">Testing</a>
+  </p>
+</div>
 
-A dashboard for finding and applying cloud cost savings across AWS, Azure and Google Cloud. It shows your resources and AI cost-saving recommendations, and generates an Ansible playbook for each change.
+![The front page: "Audit the bill. Keep the change." on a dark background](docs/images/landing.webp)
 
-> **Status: demo.** The backend stores its data in a SQL database (SQLite by default, Postgres in Docker and on Render when `DATABASE_URL` is set) and starts from built-in sample data. It does not connect to real cloud accounts yet. Without a database URL on Render's free instance, changes are lost when it restarts.
+> **This is a demo.** It starts from sample data and changes no cloud resource. AWS discovery and cost reading are built, but have only been tested against stand-ins, not a real AWS account.
 
-## Tech stack
+## Why Optelos
+
+Cloud bills grow through things nobody is watching: a server left idle, a disk attached to nothing, a database several sizes too big. Optelos puts them in one list, with the money each one costs:
+
+- Every saving shows the evidence behind it and what could go wrong.
+- Nothing is applied without a dry run that a person reads and approves.
+- Every approval is written to an audit log with the name of who gave it.
+
+## Try it
+
+Open the [live demo](https://optelos.vercel.app) and sign in. The free server sleeps when unused, so the first sign-in can take up to a minute.
+
+| Email | Password | Role |
+|---|---|---|
+| `admin@company.com` | `password123` | Admin |
+| `analyst@company.com` | `password123` | Analyst |
+
+Accounts you register yourself get their own empty workspace and the Viewer role.
+
+## Screenshots
+
+These show the real app, filled with sample data.
+
+| Overview | Cloud inventory |
+|---|---|
+| ![Overview: the monthly bill as a receipt, with open savings struck out](docs/images/overview.webp) | ![A sortable table of resources with cost and utilization](docs/images/inventory.webp) |
+| **Dry run before approval** | **Analytics** |
+| ![A recommendation opened with its reasoning, risks and dry run](docs/images/dry-run.webp) | ![Savings totals and a chart of cost over time](docs/images/analytics.webp) |
+
+<p align="center">
+  <img src="docs/images/phone-overview.webp" alt="Overview on a phone" width="30%">
+  <img src="docs/images/phone-inventory.webp" alt="Cloud inventory on a phone" width="30%">
+  <img src="docs/images/phone-recommendations.webp" alt="Recommendations on a phone" width="30%">
+</p>
+
+## Features
+
+| Area | What you get |
+|---|---|
+| **Overview** | The monthly bill by provider, open savings, and the biggest ones to review |
+| **Cloud inventory** | Search, filter, sort and page through resources |
+| **Recommendations** | Ranked savings with reasoning and risks, then dry run, approval and a simulated execution |
+| **Playbooks** | The Ansible playbook for each kind of change, to read and download |
+| **Monitoring** | Alerts to acknowledge and resolve, sorted by age or severity |
+| **AWS account** | Connect with a read-only role (no access keys), find EC2, EBS and RDS, read CPU from CloudWatch and spend from Cost Explorer |
+| **Access** | Four roles, separate workspaces, an audit log, and sign-out from every device |
+| **Settings** | Your name and notification choices are saved. Optelos sends no notifications yet |
+
+### What the rules look for
+
+Recommendations come from fixed rules in [`recommend.py`](project/backend/app/recommend.py), not from a model. They run on AWS resources:
+
+| Finding | When |
+|---|---|
+| Idle instance | Average CPU under 5% |
+| Oversized instance | Average CPU under 30% and a smaller size exists |
+| Unattached volume | Attached to nothing and more than 7 days old |
+| Low-use database | Average CPU under 10% and a smaller size exists |
+
+Savings are estimates from a hand-kept table of `us-east-1` list prices, dated in the same file.
+
+### Not built yet
+
+- Running a playbook against a real account. Approving records the approval and simulates the run.
+- Azure and Google Cloud discovery. Their resources are sample data.
+- Two-factor sign-in, API keys and sending notifications.
+- The Analytics figures are generated demo data.
+
+## Built with
 
 | Part | Tools |
 |---|---|
-| Frontend | React 18, TypeScript, Vite, Tailwind CSS, GSAP, Axios |
-| Backend | Python, FastAPI, Pydantic, Uvicorn |
+| Screens | React 18, TypeScript, Vite, Tailwind CSS, GSAP, Lenis, a WebGL shader |
+| Server | Python, FastAPI, Pydantic, Uvicorn |
+| Database | SQLAlchemy and Alembic, on PostgreSQL or SQLite |
+| Cloud | boto3 (AWS) |
+| Tests | Jest, pytest, Playwright with axe, Bandit, pip-audit, on every pull request |
 
-## Quick start
+```mermaid
+flowchart LR
+  B[Browser] -->|pages| V[Vercel]
+  B -->|"/api, session cookie"| V
+  V -->|"/api, proxied"| F[Render: FastAPI]
+  F --> D[(PostgreSQL or SQLite)]
+  F -->|read-only role| A[AWS: EC2, EBS, RDS, CloudWatch, Cost Explorer]
+```
 
-You need **Node.js 20.19+** (or 22.12+) and **Python 3.10+**. Run the backend and frontend in two terminals.
+## Run it on your computer
 
-**1. Backend** (http://localhost:8000)
+You need [Node.js 22](https://nodejs.org) and Python 3.12. Use two terminals.
 
-```bash
+```sh
+# API on http://localhost:8000
 cd project/backend
 python -m venv venv
-source venv/bin/activate        # Windows: venv\Scripts\activate
-pip install -r requirements.txt   # exact pinned versions; add -r requirements-dev.txt to run the tests
+source venv/bin/activate          # Windows: venv\Scripts\activate
+pip install -r requirements.txt   # add -r requirements-dev.txt to run the tests
 python -m uvicorn main:app --reload --port 8000
 ```
 
-Or run the API and Postgres in Docker: `docker compose up` from `project/`. Without `DATABASE_URL` the API uses a local SQLite file; see [docs/database.md](docs/database.md).
-
-**2. Frontend** (http://localhost:3000)
-
-```bash
+```sh
+# Screens on http://localhost:3000
 cd project
 npm install
 npm run dev
 ```
 
-Open http://localhost:3000 and sign in with a demo account. Logging in needs the backend running.
+Without `DATABASE_URL`, the API keeps its data in a local SQLite file and fills it with the demo accounts. To run the API with PostgreSQL in Docker instead, use `docker compose up` from `project/`.
 
-## Demo accounts
+## Settings
 
-All demo accounts use the password `password123`.
+Nothing is required to run it locally.
 
-| Email | Role | What it can do |
+<details>
+<summary><strong>All settings</strong></summary>
+
+| Setting | What it does | Default |
 |---|---|---|
-| `admin@company.com` | Admin | Everything, including managing users |
-| `analyst@company.com` | Analyst | View everything; sync resources, generate recommendations and playbooks, handle alerts |
+| `VITE_API_BASE_URL` | Frontend, at build time: where the API is | `http://localhost:8000/api` |
+| `VITE_AUTH_COOKIES` | Frontend, at build time: `1` signs in with an HttpOnly cookie instead of a token kept in the browser. Needs `AUTH_COOKIES=1` and one site for both | off |
+| `AUTH_COOKIES` | API: `1` also signs in with a `__Host-session` cookie, and checks Origin and `X-Optelos-Client` on writes | off |
+| `DATABASE_URL` | API: your database. `postgres://` URLs work | SQLite file `project/backend/optelos.db` |
+| `SEED_DEMO` | API: `1` adds the demo accounts to an empty database, `0` never does | on for SQLite, off for PostgreSQL |
+| `CORS_ORIGINS` | API: allowed frontend addresses, comma separated | `http://localhost:3000,http://localhost:5173` |
+| `PROXY_SECRET` | API **and** Vercel, same value (for example `openssl rand -hex 32`). Lets the API trust the visitor's address behind the proxy. Never commit it | unset |
+| `OPTELOS_AWS_PRINCIPAL_ARN` | API: the role or user that customers' read-only roles trust. The server also needs its own AWS credentials in the usual `AWS_*` variables | unset: a connection can be saved, not tested |
+| `COST_MIN_REFRESH_HOURS` | API: least hours between Cost Explorer refreshes per organization (AWS bills each request) | `6` |
+| `AWS_AUTO_SYNC_HOURS` | API: above 0, re-syncs connected AWS accounts in the background while the server is awake | off |
+| `LOGIN_MAX_FAILURES`, `LOGIN_MAX_ACCOUNT`, `LOGIN_MAX_ADDRESS`, `REGISTER_MAX` | API: per-minute limits on failed sign-ins and registrations | `5`, `20`, `30`, `10` |
+| `EXECUTION_SECONDS` | API: how long a simulated execution takes | `5` |
+| `MAX_BODY_BYTES` | API: largest request accepted | `1000000` |
+| `HOST` | API: address `python main.py` listens on | `127.0.0.1` |
 
-Accounts created with **Register** are always **Viewer** (read only). An admin can change a user's role.
+</details>
 
-## Configuration
+## Put it online
 
-| Setting | Where | Default |
-|---|---|---|
-| `VITE_API_BASE_URL` | Frontend env (see `project/.env.example`) | `http://localhost:8000/api` |
-| `VITE_AUTH_COOKIES` | Frontend env, build time: `1` signs in with the server's HttpOnly cookie instead of a token kept in the browser. Needs `AUTH_COOKIES=1` on the API and the frontend and API on the same site | off |
-| `CORS_ORIGINS` | Backend env, comma-separated | `http://localhost:3000,http://localhost:5173` |
-| `DATABASE_URL` | Backend env: SQLAlchemy URL; `postgres://` URLs are accepted | SQLite file `project/backend/optelos.db` |
-| `AUTH_COOKIES` | Backend env: `1` also signs in with a `__Host-session` cookie and enforces Origin plus `X-Optelos-Client` on cookie writes. The frontend does not use it yet | off |
-| `OPTELOS_AWS_PRINCIPAL_ARN` | Backend env: the IAM role or user ARN that customers' read-only roles trust. Not a secret. The server also needs its own AWS credentials in the usual `AWS_*` environment variables, set on the host and never stored by the app. Unset: the AWS connection can be saved but not tested | unset |
-| `COST_MIN_REFRESH_HOURS` | Backend env: least hours between two Cost Explorer refreshes for one organization (AWS bills about $0.01 per request) | 6 |
-| `AWS_AUTO_SYNC_HOURS` | Backend env: a number of hours above 0 turns on a background re-sync of every connected AWS account, using the regions of its last good manual sync, when its last attempt is older than that. It runs only while the server is awake (a sleeping free Render service skips it). Each organization is claimed with one atomic database update, so several server processes never sync the same one at once | off |
-| `PROXY_SECRET` | Backend env **and** a Vercel project env var of the same name (Production and Preview): a long random value, e.g. `openssl rand -hex 32`. `vercel.json` makes Vercel send it as `X-Proxy-Secret` on `/api` requests; the API then trusts `X-Forwarded-For` for the sign-in limits. Never commit it | unset (the socket address is used, which behind the proxy is the proxy's) |
-| `SEED_DEMO` | Backend env: `1` seeds the demo accounts into an empty database, `0` never does | on for SQLite, off for Postgres |
-| `LOGIN_MAX_FAILURES`, `LOGIN_MAX_ACCOUNT`, `LOGIN_MAX_ADDRESS`, `REGISTER_MAX` | Backend env: failed sign-ins per minute for one address and account (5), per account (20), per address (30), and registrations per address (10). Counters are stored in the database | 5, 20, 30, 10 |
-| `EXECUTION_SECONDS` | Backend env: how long a demo execution "runs" | `5` |
-| `LOGIN_MAX_FAILURES` | Backend env: wrong passwords allowed per account and address per minute | `5` |
-| `MAX_BODY_BYTES` | Backend env: largest request body accepted | `1000000` |
-| `HOST` | Backend env: address `python main.py` listens on (`0.0.0.0` exposes it on the network) | `127.0.0.1` |
+The screens run on Vercel and the API on Render. Both have free plans and deploy when `main` changes.
 
-## Roles and permissions
+1. **Render:** create a web service with root directory `project/backend`, build command `pip install -r requirements.txt`, start command `uvicorn main:app --host 0.0.0.0 --port $PORT` and health check `/health`. Set `CORS_ORIGINS` to your frontend address and `AUTH_COOKIES=1`.
+2. **Database:** set `DATABASE_URL` to a PostgreSQL database (Neon has a free plan). Without it, data is wiped on every restart. For a public demo, also set `SEED_DEMO=1`; leave it off if the database will hold real data, because the demo passwords are public.
+3. **Vercel:** import the repository with root directory `project`. Set `VITE_API_BASE_URL=/api` and `VITE_AUTH_COOKIES=1`. In [`project/vercel.json`](project/vercel.json), change the two `onrender.com` addresses to yours.
+4. **Proxy secret:** set the same `PROXY_SECRET` on Vercel and Render.
 
-The backend checks these on every request that changes something.
+## Tests
 
-| Action | Viewer | Analyst | Manager | Admin |
-|---|:-:|:-:|:-:|:-:|
-| View dashboards, resources, recommendations | ✓ | ✓ | ✓ | ✓ |
-| Sync resources, generate recommendations and playbooks, acknowledge alerts | | ✓ | ✓ | ✓ |
-| Apply an optimization | | | ✓ | ✓ |
-| Connect or disconnect cloud providers | | | ✓ | ✓ |
-| Manage users | | | | ✓ |
-
-## What works today
-
-- **Login and roles:** real accounts and tokens issued by the backend; logout ends the session on the server.
-- **Cloud Inventory:** lists the backend's resources with search and provider filter, and syncs them by provider.
-- **AI Recommendations:** loaded from the backend; you can generate new ones, view the Ansible playbook for each and apply it.
-- **Dashboard:** the top 3 open recommendations, each with a working Apply button.
-- **Monitoring, Optimizations and Analytics:** load alerts (acknowledge and resolve), executions and analytics from the backend.
-- **Playbooks and Settings:** playbooks load from the backend (view and download); providers can be connected and disconnected (managers and admins).
-
-**Not built yet.** Some buttons are greyed out with a "Coming soon" tooltip because the backend has no endpoint for them yet: 2FA, API keys and bulk "execute all safe". The Analytics numbers come from the backend but are generated demo data, and applying a recommendation records an execution that completes after a few seconds without changing any real cloud resource.
-
-## Project structure
-
-```
-project/
-├── backend/
-│   ├── main.py            # entry point (main:app); re-exports from app/
-│   ├── app/               # models, orm, repo (all database access), auth, seed, realtime, factory
-│   ├── migrations/        # Alembic migrations
-│   │   └── routers/       # one file per API area (auth, resources, alerts, ...)
-│   ├── test_main.py       # Backend tests (pytest)
-│   ├── requirements.txt      (locked runtime set; edit requirements.in and re-freeze)
-│   ├── requirements-dev.txt  (test and scan tools)
-│   └── Dockerfile
-├── src/
-│   ├── components/
-│   │   ├── dashboard/     # One file per page (Overview, Inventory, Recommendations, ...)
-│   │   └── ui/            # Shared cards and widgets
-│   ├── services/          # apiService (HTTP client) and authService
-│   ├── utils/
-│   └── types/
-├── package.json
-└── .env.example
+```sh
+cd project
+npm run type-check && npm run lint && npm test
+npx playwright install chromium   # once
+npx playwright test               # browser tests; starts both servers
+pytest backend                    # API tests, with requirements-dev.txt installed
 ```
 
-## Useful commands
+[TESTING.md](TESTING.md) records what has been tested and what has not. [DEFECTS.md](DEFECTS.md) records each defect found and how it was fixed.
 
-Run these from the `project/` folder.
+## How sign-in and approval work
 
-| Command | What it does |
+- Passwords are stored as scrypt hashes. A session ends after it sits idle, after a fixed maximum age, or when you sign out.
+- Each organization sees only its own data, and the server checks the role on every change.
+- A dry run builds the playbook, checks that it uses only allowed Ansible modules, and lists what would change. It can be approved once, within 24 hours, and only if nothing has changed since.
+- AWS access is by a role you create, with an external ID. Optelos stores no access keys.
+
+The API describes itself at `http://localhost:8000/docs`. The database is explained in [docs/database.md](docs/database.md).
+
+## Where things are
+
+| Folder | What's in it |
 |---|---|
-| `npm run dev` | Start the frontend on port 3000 |
-| `npm run build` | Production build into `dist/` |
-| `npm run lint` | ESLint |
-| `npm run type-check` | TypeScript check |
-| `npm run backend:dev` | Start the backend (with the venv active) |
-| `npm test` | Frontend smoke test (Jest) |
-| `pytest backend` | All 202 backend tests: functional, security, fuzz, concurrency, resilience, performance (about 2 minutes) |
-| `npx playwright test` | 88 browser tests: end to end, failure injection, XSS, accessibility, responsive, keyboard (starts both servers) |
+| `project/src/components/dashboard` | The app: one file for each screen |
+| `project/src/components/landing` | The front page |
+| `project/src/components/ui` | Shared pieces, the logo and the icons |
+| `project/src/services`, `project/src/utils` | API calls, session and helpers |
+| `project/backend/app` | The API: routes, database, sign-in, AWS, rules, playbooks |
+| `project/backend/migrations` | Database changes, in order |
+| `project/e2e`, `project/e2e-cookies` | Browser tests |
+| `docs` | Database notes and the images on this page |
 
-## API
+## Licence
 
-The backend serves interactive API docs at **http://localhost:8000/docs**. The main endpoints are:
-
-| Area | Endpoints |
-|---|---|
-| Auth | `POST /api/auth/login`, `/register`, `/logout`, `GET /api/auth/me` |
-| Resources | `GET /api/resources`, `POST /api/resources/sync?provider=aws` |
-| Recommendations | `GET /api/recommendations`, `POST /api/recommendations/generate`, `POST /api/recommendations/{id}/dry-run`, `POST /api/recommendations/{id}/apply` (needs the `dry_run_id`) |
-| Playbooks | `POST /api/playbooks/generate?recommendation_id=...` |
-| Alerts | `GET /api/alerts`, `POST /api/alerts/{id}/acknowledge`, `/resolve` |
-| Providers | `GET /api/providers`, `POST /api/providers/{name}/connect`, `DELETE /api/providers/{name}/disconnect` |
-| Live updates | `POST /api/auth/ws-ticket` returns a 30-second, single-use ticket; open `ws://localhost:8000/ws?ticket=<ticket>` from an allowed origin |
-
-Every endpoint except login and register needs an `Authorization: Bearer <token>` header.
-
-## Testing and known defects
-
-See [TESTING.md](TESTING.md) for every kind of test that has been run, its result, and what has not been tested.
-
-See [DEFECTS.md](DEFECTS.md) for every defect found so far, how it was fixed and what to check if something similar appears.
-
-## Deploying
-
-The frontend runs on Vercel and the backend on Render (both free plans).
-
-| Part | Where | Settings |
-|---|---|---|
-| Frontend | Vercel project `optelos`, root directory `project` | `VITE_API_BASE_URL` = the backend URL plus `/api` (read at build time) |
-| Backend | Render web service `optelos-api`, root directory `project/backend` | build `pip install -r requirements.txt`, start `uvicorn main:app --host 0.0.0.0 --port $PORT`, health check `/health`, `CORS_ORIGINS` = the frontend URL |
-
-Both deploy automatically when `main` changes. Things to know about the free plans:
-
-- The backend sleeps after about 15 minutes without traffic, so the first request afterwards takes up to a minute.
-- The backend keeps its data in a file on a disk that is wiped on every restart or deploy, so accounts, recommendations and executions reset to the sample data. A database is the fix (see the roadmap).
-- Changing `VITE_API_BASE_URL` needs a new frontend build; changing `CORS_ORIGINS` needs a backend restart.
-
-## Before using this in production
-
-- Connect the real cloud SDKs (boto3, Azure SDK, Google Cloud client) instead of the sample data.
-- Build the endpoints behind the "Coming soon" buttons.
+[MIT](LICENSE).
