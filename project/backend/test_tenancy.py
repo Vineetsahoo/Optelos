@@ -4,6 +4,7 @@ Org A is the seeded demo organization. Org B gets its own admin. Every route is 
 reads and writes must act on B's data only, and A's ids must answer 404 (not 403, so ids do not leak)."""
 import datetime as dt
 import json
+import re
 import uuid
 
 import pytest
@@ -83,9 +84,8 @@ def test_org_b_starts_empty(orgs):
     assert overview["pending_recommendations"] == 0 and overview["potential_monthly_savings"] == 0
 
 
-def test_org_a_ids_answer_404_for_org_b(orgs):
-    a, b, ids = orgs
-    before = {"alerts": client.get("/api/alerts", headers=a).json(), "recs": client.get("/api/recommendations", headers=a).json()}
+def _by_id_calls(ids):
+    """Every route that takes another row's id, aimed at organization A's rows"""
     calls = [
         ("POST", f"/api/alerts/{ids['alert']}/acknowledge", None),
         ("POST", f"/api/alerts/{ids['alert']}/resolve", None),
@@ -98,7 +98,22 @@ def test_org_a_ids_answer_404_for_org_b(orgs):
     ]
     if ids["pending_rec"]:
         calls.append(("POST", f"/api/recommendations/{ids['pending_rec']}/apply", None))
-    for method, path, params in calls:
+    return calls
+
+
+def test_every_route_that_takes_an_id_is_aimed_at_another_organization():
+    """A new by-id route fails here until it has a 404 call above. {provider} is a name (aws, gcp), not a row."""
+    by_id = {(m, p) for m, p in TENANT_ROUTES if "_id}" in p}
+    aimed = _by_id_calls({k: f"<{k}>" for k in ("alert", "playbook", "execution", "rec", "user", "pending_rec")})
+    patterns = {(m, p): re.compile(re.sub(r"\{\w+\}", "[^/]+", p)) for m, p in by_id}
+    missing = [route for route, rx in patterns.items() if not any(m == route[0] and rx.fullmatch(path) for m, path, _ in aimed)]
+    assert not missing, f"add a cross-organization call for: {missing}"
+
+
+def test_org_a_ids_answer_404_for_org_b(orgs):
+    a, b, ids = orgs
+    before = {"alerts": client.get("/api/alerts", headers=a).json(), "recs": client.get("/api/recommendations", headers=a).json()}
+    for method, path, params in _by_id_calls(ids):
         kwargs = {"json": {"role": "viewer"}} if method == "PUT" else {"json": {"dry_run_id": "dr-x"}} if path.endswith("/apply") else {"params": params}
         r = client.request(method, path, headers=b, **kwargs)
         assert r.status_code == 404, f"{method} {path} -> {r.status_code} {r.text}"

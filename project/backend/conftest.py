@@ -41,3 +41,27 @@ def make_demo_user(email, name, role, password):
     user = User(id=f"user-{uuid.uuid4().hex[:8]}", email=email, name=name, role=role, org_id="org-demo", created_at=datetime.now(), is_active=True)
     repo.add_user(user, hash_password(password))
     return user
+
+
+@pytest.fixture
+def temp_org():
+    """A throwaway organization with one admin, removed afterwards with every row it owns. Yields (org_id, auth headers)."""
+    import uuid
+    from datetime import datetime
+    from fastapi.testclient import TestClient
+    from sqlalchemy import delete
+    from app import orm, repo
+    from app.db import session_scope
+    from app.models import User
+    from app.passwords import hash_password
+    key = uuid.uuid4().hex[:8]
+    org_id, email = f"org-tmp-{key}", f"tmp-{key}@tmp.test"
+    repo.create_org(org_id, "Temporary")
+    repo.add_user(User(id=f"tmp-{key}", email=email, name="Tmp", role="admin", org_id=org_id, created_at=datetime.now()), hash_password("temporary-pw-1"))
+    token = TestClient(main.app).post("/api/auth/login", json={"email": email, "password": "temporary-pw-1"}).json()["access_token"]
+    yield org_id, {"Authorization": f"Bearer {token}"}
+    with session_scope() as s:
+        for table in reversed(orm.Base.metadata.sorted_tables):  # children first; sessions go with their user
+            if "org_id" in table.c:
+                s.execute(delete(table).where(table.c.org_id == org_id))
+        s.execute(delete(orm.Organization).where(orm.Organization.id == org_id))
