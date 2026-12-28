@@ -49,7 +49,7 @@ jobs:
         working-directory: project/backend
     services:
       postgres:
-        image: postgres:16-alpine
+        image: postgres:18-alpine  # the version the backup drill restores into; test_backup.py needs a server as new as the client
         env:
           POSTGRES_USER: optelos
           POSTGRES_PASSWORD: ci-only

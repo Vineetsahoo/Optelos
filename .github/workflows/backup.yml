@@ -38,8 +38,10 @@ jobs:
       - name: Install the Postgres client
         if: steps.config.outputs.ready
         run: |
-          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
-          sudo apt-get install -y postgresql-client-18
+          if [ ! -x /usr/lib/postgresql/18/bin/pg_dump ]; then
+            sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+            sudo apt-get install -y postgresql-client-18
+          fi
           echo /usr/lib/postgresql/18/bin >> "$GITHUB_PATH"
       - name: Dump and encrypt
         id: dump

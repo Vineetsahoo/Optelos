@@ -65,7 +65,7 @@ for 60 days; re-enable it on the Actions page.
 ### Restore
 
 1. Download the `database-dump` artifact from a Backup run and unzip it.
-2. Create a new, **empty** database (Postgres 17 or newer). The script refuses to write over existing tables.
+2. Create a new, **empty** Postgres 18 database, the version the nightly drill restores into. The script refuses to write over existing tables.
 3. With the Postgres client tools (version 18) and gpg installed:
 
    ```bash
