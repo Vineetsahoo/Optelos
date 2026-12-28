@@ -3,9 +3,15 @@ For a real load run use `python loadtest.py`."""
 import statistics
 import time
 from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime
 
+import pytest
 from fastapi.testclient import TestClient
 
+from app import orm, repo
+from app.db import session_scope
+from app.fixtures import Sample
+from app.models import PlaybookExecution
 from main import app
 
 
@@ -35,3 +41,34 @@ def test_password_hash_cost_is_in_a_safe_range():
     hash_password("x" * 20)
     took = time.perf_counter() - t
     assert 0.01 < took < 1.0, f"{took:.3f}s per hash: too fast to resist guessing, or slow enough to be a DoS lever"
+
+
+ROWS = 1000
+
+
+@pytest.fixture
+def big_org(temp_org):
+    """An organization holding 1,000 rows in each of the four growing lists"""
+    org_id, headers = temp_org
+    sample = Sample()
+    done = PlaybookExecution(id="x", playbook_id="pb", status="success", started_at=datetime(2026, 1, 1), completed_at=datetime(2026, 1, 1),
+                             duration=5, resources_affected=["r-1", "r-2"], triggered_by="admin@company.com", approved_by="admin@company.com")
+    with session_scope() as s:
+        for row_cls, items, rename in ((orm.ResourceRow, sample.resources, {"metadata": "meta"}), (orm.RecommendationRow, sample.recommendations, None),
+                                       (orm.ExecutionRow, [done], None), (orm.AlertRow, sample.alerts, {"metadata": "meta"})):
+            s.add_all(repo._to_row(row_cls, items[i % len(items)].model_copy(update={"id": f"{org_id}-{i}"}), rename, org_id) for i in range(ROWS))
+    return headers
+
+
+@pytest.mark.parametrize("path", ["/api/resources", "/api/recommendations", "/api/executions", "/api/alerts"])
+def test_a_list_of_1000_rows_answers_within_300_ms(big_org, path):
+    """N3, measured on the test machine once warm. It catches a slow query or serializer; it says nothing about the free host."""
+    with TestClient(app, raise_server_exceptions=False) as c:
+        assert len(c.get(path, headers=big_org).json()) == ROWS  # also the warm-up
+        took = []
+        for _ in range(5):
+            t = time.perf_counter()
+            assert c.get(path, headers=big_org).status_code == 200
+            took.append(time.perf_counter() - t)
+    print(f"{path}: median {statistics.median(took) * 1000:.0f} ms")
+    assert statistics.median(took) < 0.3, f"{path}: {sorted(round(t, 3) for t in took)}"
