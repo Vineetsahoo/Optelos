@@ -4,8 +4,9 @@ from fastapi.responses import JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy.exc import DataError
 from contextlib import asynccontextmanager
-import asyncio, logging, os, uuid
+import asyncio, logging, os, time, uuid
 
+from app import logs
 from app.auth import cookies_enabled, COOKIE_NAME, allowed_origins
 from app.seed import init_db
 from app.realtime import generate_periodic_alerts
@@ -13,8 +14,9 @@ from app.awssync import auto_sync_loop
 from app.routers import system, auth, resources, recommendations, executions, alerts, analytics, providers, playbooks, dashboard, users, audit, ws, aws, settings
 
 # Set up logging
-logging.basicConfig(level=logging.INFO)
+logs.configure()
 logger = logging.getLogger(__name__)
+access_log = logging.getLogger("app.access")
 
 # Lifespan event handler
 @asynccontextmanager
@@ -37,7 +39,7 @@ app = FastAPI(
 )
 
 # Registered before CORS so CORS stays outermost: a crash then still reaches the browser as a readable
-# 500 with an id to find in the log, instead of a bare network/CORS error.
+# 500 with the request's id to find in the log, instead of a bare network/CORS error.
 MAX_BODY_BYTES = int(os.getenv("MAX_BODY_BYTES", "1000000"))
 SECURITY_HEADERS = {"X-Content-Type-Options": "nosniff", "X-Frame-Options": "DENY", "Referrer-Policy": "no-referrer"}
 
@@ -50,9 +52,8 @@ async def log_unhandled_errors(request: Request, call_next):
         else:
             response = await call_next(request)
     except Exception:
-        error_id = uuid.uuid4().hex[:8]
-        logger.exception("Unhandled error %s on %s %s", error_id, request.method, request.url.path)
-        response = JSONResponse(status_code=500, content={"detail": f"Internal server error (id {error_id}). See the backend log."})
+        logger.exception("Unhandled error on %s %s", request.method, request.url.path)
+        response = JSONResponse(status_code=500, content={"detail": f"Internal server error (id {logs.request_id.get()}). See the backend log."})
     response.headers.update(SECURITY_HEADERS)
     return response
 
@@ -94,8 +95,25 @@ app.add_middleware(
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
-    expose_headers=["Retry-After"],  # so a page on another origin can say how long to wait
+    expose_headers=["Retry-After", "X-Request-ID"],  # so a page on another origin can say how long to wait, and quote the id
 )
+
+# Added last so it is outermost: refusals and preflights get an id and a log line too
+@app.middleware("http")
+async def request_context(request: Request, call_next):
+    sent = request.headers.get("x-request-id", "")
+    rid = sent if logs.SAFE_ID.fullmatch(sent) else uuid.uuid4().hex[:12]
+    token = logs.request_id.set(rid)
+    start = time.perf_counter()
+    try:
+        response = await call_next(request)
+        response.headers["X-Request-ID"] = rid
+        duration = round((time.perf_counter() - start) * 1000, 1)
+        access_log.log(logging.ERROR if response.status_code >= 500 else logging.INFO, "%s %s %s", request.method, request.url.path,
+                       response.status_code, extra={"method": request.method, "path": request.url.path, "status": response.status_code, "duration_ms": duration})
+        return response
+    finally:
+        logs.request_id.reset(token)
 
 
 for _r in (system, auth, resources, recommendations, executions, alerts, analytics, providers, playbooks, dashboard, users, audit, ws, aws, settings):

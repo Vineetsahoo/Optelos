@@ -14,6 +14,7 @@
       ]
     },
     { "src": "/health", "dest": "https://optelos-api.onrender.com/health" },
+    { "src": "/ready", "dest": "https://optelos-api.onrender.com/ready" },
     { "handle": "filesystem" }
   ]
 }

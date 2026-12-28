@@ -187,7 +187,7 @@ pytest backend                    # API tests, with requirements-dev.txt install
 - A dry run builds the playbook, checks that it uses only allowed Ansible modules, and lists what would change. It can be approved once, within 24 hours, and only if nothing has changed since.
 - AWS access is by a role you create, with an external ID. Optelos stores no access keys.
 
-The API describes itself at `http://localhost:8000/docs`. The database is explained in [docs/database.md](docs/database.md).
+The API describes itself at `http://localhost:8000/docs`. The database is explained in [docs/database.md](docs/database.md); health checks, logs, backups and rollback are in [docs/runbook.md](docs/runbook.md).
 
 ## Where things are
 

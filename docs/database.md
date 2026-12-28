@@ -5,7 +5,7 @@ The API stores everything in a SQL database through SQLAlchemy. `DATABASE_URL` c
 | Where | DATABASE_URL | Notes |
 | --- | --- | --- |
 | Local development | not set | SQLite file `project/backend/optelos.db` (git-ignored) |
-| Tests | temporary SQLite file; CI also runs the suite on Postgres 16 | set by `conftest.py` unless you set it |
+| Tests | temporary SQLite file; CI also runs the suite on Postgres 18 | set by `conftest.py` unless you set it |
 | Docker Compose | `postgresql://optelos:…@db:5432/optelos` | see `project/docker-compose.yml` |
 | Render / Neon | the connection string the provider gives you | `postgres://` and `postgresql://` are accepted |
 

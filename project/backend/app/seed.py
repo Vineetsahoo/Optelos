@@ -4,9 +4,11 @@ Everything seeded here is labelled sample data in the interface; none of it is r
 import logging
 import os
 import sys
+from pathlib import Path
 
 from alembic import command
 from alembic.config import Config
+from alembic.script import ScriptDirectory
 from sqlalchemy import delete, func, select
 
 from app import orm
@@ -21,9 +23,19 @@ _TABLES = [orm.AuditEventRow, orm.LoginCounterRow, orm.WsTicketRow, orm.SessionR
 
 def migrate() -> None:
     """Bring the schema to the latest migration"""
-    cfg = Config(str(__import__("pathlib").Path(__file__).resolve().parent.parent / "alembic.ini"))
-    cfg.set_main_option("script_location", str(__import__("pathlib").Path(__file__).resolve().parent.parent / "migrations"))
-    command.upgrade(cfg, "head")
+    command.upgrade(_alembic(), "head")
+
+
+def head_revision() -> str:
+    """The newest migration this code ships with"""
+    return ScriptDirectory.from_config(_alembic()).get_current_head()
+
+
+def _alembic() -> Config:
+    backend = Path(__file__).resolve().parent.parent
+    cfg = Config(str(backend / "alembic.ini"))
+    cfg.set_main_option("script_location", str(backend / "migrations"))
+    return cfg
 
 
 def is_empty() -> bool:
