@@ -1,0 +1,61 @@
+# Nightly encrypted database dump, restored into a throwaway Postgres to prove it can be. See docs/runbook.md.
+name: Backup
+
+on:
+  schedule:
+    - cron: '30 20 * * *'  # 02:00 in India
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    services:
+      drill:
+        image: postgres:18-alpine
+        env:
+          POSTGRES_USER: drill
+          POSTGRES_PASSWORD: throwaway
+          POSTGRES_DB: drill
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U drill" --health-interval 5s --health-retries 10
+    env:
+      DATABASE_URL: ${{ secrets.BACKUP_DATABASE_URL }}
+      BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Check the secrets are set
+        id: config
+        run: |
+          if [ -z "$DATABASE_URL" ] && [ -z "$BACKUP_PASSPHRASE" ]; then
+            echo "::warning::No backup was taken. Set the BACKUP_DATABASE_URL and BACKUP_PASSPHRASE secrets (docs/runbook.md)."
+          else
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Install the Postgres client
+        if: steps.config.outputs.ready
+        run: |
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+          sudo apt-get install -y postgresql-client-18
+          echo /usr/lib/postgresql/18/bin >> "$GITHUB_PATH"
+      - name: Dump and encrypt
+        id: dump
+        if: steps.config.outputs.ready
+        run: bash project/backend/scripts/backup.sh dump optelos.dump.gpg
+      - name: Restore drill
+        if: steps.config.outputs.ready
+        env:
+          DATABASE_URL: postgresql://drill:throwaway@localhost:5432/drill
+        run: |
+          bash project/backend/scripts/backup.sh restore optelos.dump.gpg
+          bash project/backend/scripts/backup.sh check
+      - name: Keep the encrypted dump
+        if: ${{ !cancelled() && steps.dump.outcome == 'success' }}  # kept even if the drill fails, to investigate
+        uses: actions/upload-artifact@v7
+        with:
+          name: database-dump
+          path: optelos.dump.gpg
+          retention-days: 30
