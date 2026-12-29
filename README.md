@@ -153,6 +153,7 @@ Nothing is required to run it locally.
 | `COST_MIN_REFRESH_HOURS` | API: least hours between Cost Explorer refreshes per organization (AWS bills each request) | `6` |
 | `AWS_AUTO_SYNC_HOURS` | API: above 0, re-syncs connected AWS accounts in the background while the server is awake | off |
 | `LOGIN_MAX_FAILURES`, `LOGIN_MAX_ACCOUNT`, `LOGIN_MAX_ADDRESS`, `REGISTER_MAX` | API: per-minute limits on failed sign-ins and registrations | `5`, `20`, `30`, `10` |
+| `RATE_LIMIT_MAX` | API: requests per visitor address per minute, on everything except `/health` and `/ready`. Over it, the answer is 429 with `Retry-After`. Counted per server process | `600` |
 | `EXECUTION_SECONDS` | API: how long a simulated execution takes | `5` |
 | `MAX_BODY_BYTES` | API: largest request accepted | `1000000` |
 | `HOST` | API: address `python main.py` listens on | `127.0.0.1` |
@@ -166,7 +167,7 @@ The screens run on Vercel and the API on Render. Both have free plans and deploy
 1. **Render:** create a web service with root directory `project/backend`, build command `pip install -r requirements.txt`, start command `uvicorn main:app --host 0.0.0.0 --port $PORT` and health check `/health`. Set `CORS_ORIGINS` to your frontend address and `AUTH_COOKIES=1`.
 2. **Database:** set `DATABASE_URL` to a PostgreSQL database (Neon has a free plan). Without it, data is wiped on every restart. For a public demo, also set `SEED_DEMO=1`; leave it off if the database will hold real data, because the demo passwords are public.
 3. **Vercel:** import the repository with root directory `project`. Set `VITE_API_BASE_URL=/api` and `VITE_AUTH_COOKIES=1`. In [`project/vercel.json`](project/vercel.json), change the two `onrender.com` addresses to yours.
-4. **Proxy secret:** set the same `PROXY_SECRET` on Vercel and Render.
+4. **Proxy secret:** set the same `PROXY_SECRET` on Vercel and Render. Without it the API cannot tell visitors apart, so they all share one rate limit.
 
 ## Tests
 
@@ -175,6 +176,7 @@ cd project
 npm run type-check && npm run lint && npm test
 npx playwright install chromium   # once
 npx playwright test               # browser tests; starts both servers
+npx playwright test -c playwright.csp.config.ts   # production build under the Content-Security-Policy
 pytest backend                    # API tests, with requirements-dev.txt installed
 ```
 

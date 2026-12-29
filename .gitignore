@@ -21,6 +21,7 @@ venv/
 optelos.db*
 e2e.db*
 e2e-cookies.db*
+e2e-csp.db*
 project/backend/data.json
 project/backend/data.json.tmp
 

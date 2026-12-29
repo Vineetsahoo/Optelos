@@ -11,6 +11,7 @@ os.environ.setdefault("LOGIN_MAX_FAILURES", "100000")
 os.environ.setdefault("LOGIN_MAX_ACCOUNT", "100000")
 os.environ.setdefault("LOGIN_MAX_ADDRESS", "100000")
 os.environ.setdefault("REGISTER_MAX", "100000")
+os.environ.setdefault("RATE_LIMIT_MAX", "1000000")
 
 import pytest
 
