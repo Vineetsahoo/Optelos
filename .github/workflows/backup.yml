@@ -31,7 +31,10 @@ jobs:
         id: config
         run: |
           if [ -z "$DATABASE_URL" ] && [ -z "$BACKUP_PASSPHRASE" ]; then
-            echo "::warning::No backup was taken. Set the BACKUP_DATABASE_URL and BACKUP_PASSPHRASE secrets (docs/runbook.md)."
+            level=warning
+            if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then level=error; fi
+            echo "::$level::No backup was taken. Set the BACKUP_DATABASE_URL and BACKUP_PASSPHRASE secrets (docs/runbook.md)."
+            if [ "$level" = error ]; then exit 1; fi
           else
             echo "ready=true" >> "$GITHUB_OUTPUT"
           fi

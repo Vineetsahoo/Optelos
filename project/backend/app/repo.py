@@ -15,7 +15,7 @@ from app import orm
 from app.db import session_scope
 from app.models import AIRecommendation, Alert, AnsiblePlaybook, CloudResource, PlaybookExecution
 from app.repo_accounts import (  # noqa: F401  (callers use repo.<name>)
-    EmailTaken, get_user_by_email, get_user_by_id, get_password_hash, list_users, create_workspace, add_user, save_user,
+    EmailTaken, get_user_by_email, get_user_by_id, get_password_hash, list_users, create_workspace, add_user, save_user, set_last_login,
     get_notification_prefs, save_notification_prefs, SESSION_IDLE, SESSION_ABSOLUTE, add_session, get_session_user, delete_session,
     WS_TICKET_SECONDS, add_ws_ticket, consume_ws_ticket, session_alive, delete_user_sessions, set_password_hash, set_session_expiry,
     count_sessions, audit, list_audit, counter_hit, counter_state, counter_refund, counter_clear)

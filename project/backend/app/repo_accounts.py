@@ -85,6 +85,12 @@ def save_user(user: User) -> None:
             name=user.name, role=user.role, is_active=user.is_active, last_login_at=user.last_login_at))
 
 
+def set_last_login(user_id: str, when: datetime) -> None:
+    """Only this column: sign-in holds the user across a slow hash, so writing the whole row could undo an admin's change"""
+    with session_scope() as s:
+        s.execute(update(orm.UserRow).where(orm.UserRow.id == user_id).values(last_login_at=when))
+
+
 def get_notification_prefs(user_id: str) -> Optional[dict]:
     with session_scope() as s:
         return s.scalar(select(orm.UserRow.notification_prefs).where(orm.UserRow.id == user_id))

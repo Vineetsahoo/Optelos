@@ -61,7 +61,7 @@ passphrase: generate it, never type one.
    - `BACKUP_PASSPHRASE`: the output of `openssl rand -hex 32`. Keep a copy in a password manager; without it the backups cannot be opened.
 3. Actions → Backup → Run workflow. Check that the dump, restore drill and upload steps all ran.
 
-Until both secrets exist each run only shows a warning. GitHub pauses scheduled workflows in a repository with no activity
+Until both secrets exist a nightly run only shows a warning, and a run you start yourself fails. GitHub pauses scheduled workflows in a repository with no activity
 for 60 days; re-enable it on the Actions page.
 
 ### Restore
