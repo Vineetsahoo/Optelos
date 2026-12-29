@@ -76,11 +76,12 @@ async def login(user_login: UserLogin, request: Request, response: Response):
     repo.counter_refund(whole)
     if needs_rehash(stored_password):  # parameters were raised since this hash was made
         repo.set_password_hash(email, await _hash_work(hash_password, user_login.password))
-    if not user.is_active:
+    user = repo.get_user_by_email(email)  # read again: an admin may have changed it while the password was being checked
+    if not user or not user.is_active:
         raise HTTPException(status_code=401, detail="User account is disabled")
     # Update last login
     user.last_login_at = datetime.now()
-    repo.save_user(user)
+    repo.set_last_login(user.id, user.last_login_at)
     # Create token
     access_token = create_access_token(user)
     repo.audit(user.org_id, "auth.login", actor=user, address=address)
