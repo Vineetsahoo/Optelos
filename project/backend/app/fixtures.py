@@ -90,7 +90,7 @@ class SampleData:
                 id=f"rec-{uuid.uuid4().hex[:8]}",
                 title="Scale Down Underutilized EC2 Instance",
                 description="EC2 instance web-server-prod-01 showing low utilization patterns",
-                impact=125.50,
+                impact=33.66,  # t3.large to t3.medium halves the 67.32 cost
                 confidence=94.0,
                 priority="high",
                 category="compute",

@@ -89,9 +89,17 @@ def add_recommendation(org_id: str, r: AIRecommendation) -> None:
 
 def replace_generated_recommendations(org_id: str, recs: List[AIRecommendation]) -> dict:
     """Makes this organization's pending generated recommendations (ids starting rec-auto-) equal to `recs`, in one
-    transaction. Applied or otherwise decided ones, and recommendations that were not generated, are never touched."""
+    transaction. Decided ones are never touched. So that no saving is counted twice, a generated recommendation replaces a
+    pending one that was not generated (sample data) for the same resource, and is skipped if that one was already decided."""
     R = orm.RecommendationRow
     with session_scope() as s:
+        others = list(s.scalars(select(R).where(R.org_id == org_id, R.id.not_like("rec-auto-%"))))
+        decided = {i for r in others if r.status != "pending" for i in r.resource_ids}
+        recs = [r for r in recs if decided.isdisjoint(r.resource_ids)]
+        named = {i for r in recs for i in r.resource_ids}
+        replaced = [r.id for r in others if r.status == "pending" and not named.isdisjoint(r.resource_ids)]
+        if replaced:
+            s.execute(delete(R).where(R.org_id == org_id, R.id.in_(replaced)))
         have = {r.id: r for r in s.scalars(select(R).where(R.org_id == org_id, R.id.like("rec-auto-%")))}
         keep = {r.id for r in recs}
         gone = [i for i, r in have.items() if r.status == "pending" and i not in keep]
@@ -108,7 +116,7 @@ def replace_generated_recommendations(org_id: str, recs: List[AIRecommendation])
                     if k not in ("id", "created_at", "status"):
                         setattr(row, k, v)
                 updated += 1
-        return {"added": added, "updated": updated, "removed": len(gone)}
+        return {"added": added, "updated": updated, "removed": len(gone) + len(replaced)}
 
 
 def claim_recommendation(org_id: str, rec_id: str) -> bool:
