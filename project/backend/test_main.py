@@ -196,6 +196,8 @@ def test_execution_runs_then_completes(monkeypatch):
 
 
 def test_optimization_score_is_stable_and_rises_when_applied():
+    from app.seed import reset
+    reset()  # earlier tests apply recommendations, and an applied saving is not proposed again
     h = login()
     score = lambda: client.get("/api/dashboard/overview", headers=h).json()["optimization_score"]
     client.post("/api/recommendations/generate", headers=h)

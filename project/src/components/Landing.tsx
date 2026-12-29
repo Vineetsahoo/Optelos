@@ -66,7 +66,7 @@ export function Landing({ onEnter }: { onEnter: () => void }) {
     const canvas = el.querySelector<HTMLCanvasElement>('.x-prism');
     if (canvas) cleanups.push(startPrism(canvas, still));
 
-    // Bench: seven checks, one visible pane (hover, focus or click picks)
+    // Bench: four checks, one visible pane (hover, focus or click picks)
     const bench = el.querySelector('#finds');
     const tabs = [...(bench?.querySelectorAll<HTMLElement>('.x-tab') ?? [])];
     const panes = [...(bench?.querySelectorAll('.x-pane') ?? [])];
