@@ -6,7 +6,7 @@ from sqlalchemy.exc import DataError
 from contextlib import asynccontextmanager
 import asyncio, logging, os, time, uuid
 
-from app import logs
+from app import limits, logs
 from app.auth import cookies_enabled, COOKIE_NAME, allowed_origins
 from app.seed import init_db
 from app.realtime import generate_periodic_alerts
@@ -42,6 +42,9 @@ app = FastAPI(
 # 500 with the request's id to find in the log, instead of a bare network/CORS error.
 MAX_BODY_BYTES = int(os.getenv("MAX_BODY_BYTES", "1000000"))
 SECURITY_HEADERS = {"X-Content-Type-Options": "nosniff", "X-Frame-Options": "DENY", "Referrer-Policy": "no-referrer"}
+# The API returns only data, so nothing may load from it or frame it. The interactive docs need their CDN viewer.
+API_CSP = "default-src 'none'; frame-ancestors 'none'"
+DOCS_PATHS = {"/docs", "/docs/oauth2-redirect", "/redoc"}
 
 @app.middleware("http")
 async def log_unhandled_errors(request: Request, call_next):
@@ -54,7 +57,6 @@ async def log_unhandled_errors(request: Request, call_next):
     except Exception:
         logger.exception("Unhandled error on %s %s", request.method, request.url.path)
         response = JSONResponse(status_code=500, content={"detail": f"Internal server error (id {logs.request_id.get()}). See the backend log."})
-    response.headers.update(SECURITY_HEADERS)
     return response
 
 SAFE_METHODS = {"GET", "HEAD", "OPTIONS"}
@@ -87,6 +89,16 @@ async def too_deeply_nested(request: Request, exc: RecursionError):
     return JSONResponse(status_code=400, content={"detail": "Request body is nested too deeply"})
 
 
+# Inside CORS, so the page can read the refusal and its Retry-After
+@app.middleware("http")
+async def general_rate_limit(request: Request, call_next):
+    if request.method != "OPTIONS" and request.url.path not in limits.EXEMPT_PATHS:
+        wait = limits.over_limit(auth.client_address(request))
+        if wait:
+            return JSONResponse(status_code=429, content={"detail": "Too many requests. Wait a minute and try again."}, headers={"Retry-After": str(wait)})
+    return await call_next(request)
+
+
 # CORS middleware: comma-separated CORS_ORIGINS env var, defaulting to the local dev servers
 CORS_ORIGINS = allowed_origins()
 app.add_middleware(
@@ -108,6 +120,9 @@ async def request_context(request: Request, call_next):
     try:
         response = await call_next(request)
         response.headers["X-Request-ID"] = rid
+        response.headers.update(SECURITY_HEADERS)
+        if request.url.path not in DOCS_PATHS:
+            response.headers["Content-Security-Policy"] = API_CSP
         duration = round((time.perf_counter() - start) * 1000, 1)
         access_log.log(logging.ERROR if response.status_code >= 500 else logging.INFO, "%s %s %s", request.method, request.url.path,
                        response.status_code, extra={"method": request.method, "path": request.url.path, "status": response.status_code, "duration_ms": duration})

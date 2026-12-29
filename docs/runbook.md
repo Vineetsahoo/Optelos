@@ -35,6 +35,8 @@ line written while serving that request has the same `request_id`.
 | `/ready` says `migrations` | the last deploy's log for an Alembic error; roll back if needed |
 | Data disappeared after a restart | `DATABASE_URL` is not set on Render |
 | Everyone is refused sign-in with "Too many attempts" | `PROXY_SECRET` differs between Vercel and Render, so all users share one address |
+| Pages say "Too many requests" | One address passed `RATE_LIMIT_MAX` in a minute. If it hits every visitor, `PROXY_SECRET` is unset or differs, so they share one allowance |
+| Something is missing only on the live site, and the console reports a Content Security Policy violation | The new script, font, image or API host is not allowed by the header in `project/vercel.json` |
 
 ## Roll back
 
