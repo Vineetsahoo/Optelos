@@ -17,6 +17,10 @@
 
 `/health` stays 200 during a database outage on purpose, so Render does not restart a healthy process in a loop.
 
+After every merge to `main`, the **Live site** workflow waits for the deployment and checks the page and its security
+header, `/ready`, the running API version (when the backend changed) and that data needs a sign-in. A red run means the
+live site is broken or did not update. Run it by hand from the Actions tab to check at any time.
+
 ## Logs
 
 The API writes one JSON object per line to Render's **Logs** tab. Every response has an `X-Request-ID` header, and every
@@ -47,8 +51,10 @@ line written while serving that request has the same `request_id`.
 
 ## Backups
 
-The **Backup** workflow runs nightly at 02:00 IST. It dumps the database, encrypts the dump (AES-256), restores it into a
-throwaway Postgres to prove it can be restored, and keeps the encrypted file for 30 days as the `database-dump` artifact.
+The **Backup** workflow runs only when you start it: nothing is backed up automatically. That suits demo data; before
+real data goes in, add a `schedule` trigger to `.github/workflows/backup.yml`. It dumps the database, encrypts the dump
+(AES-256), restores it into a throwaway Postgres to prove it can be restored, and keeps the encrypted file for 30 days
+as the `database-dump` artifact. The tests run the same script against a temporary database on every pull request.
 
 **This repository is public, so anyone signed in to GitHub can download that file.** Its only protection is the
 passphrase: generate it, never type one.
@@ -61,25 +67,7 @@ passphrase: generate it, never type one.
    - `BACKUP_PASSPHRASE`: the output of `openssl rand -hex 32`. Keep a copy in a password manager; without it the backups cannot be opened.
 3. Actions → Backup → Run workflow. Check that the dump, restore drill and upload steps all ran.
 
-Until both secrets exist a nightly run only shows a warning, and a run you start yourself fails. GitHub pauses scheduled workflows in a repository with no activity
-for 60 days; re-enable it on the Actions page.
-
-### Restore
-
-1. Download the `database-dump` artifact from a Backup run and unzip it.
-2. Create a new, **empty** Postgres 18 database, the version the nightly drill restores into. The script refuses to write over existing tables.
-3. With the Postgres client tools (version 18) and gpg installed:
-
-   ```bash
-   export DATABASE_URL='<the new database>' BACKUP_PASSPHRASE='<from your password manager>'
-   bash project/backend/scripts/backup.sh restore optelos.dump.gpg
-   bash project/backend/scripts/backup.sh check
-   ```
-
-4. Point `DATABASE_URL` on Render at the new database and confirm `/ready` is 200.
-
-A restored copy contains the sessions that were live at dump time. After an incident, have users choose
-"Sign out everywhere", or empty the `sessions` table.
+Without both secrets the run fails, so a green run means a backup was taken.
 
 ## Keep-alive: not used
 

@@ -2,6 +2,7 @@ from fastapi import APIRouter
 from fastapi.responses import JSONResponse
 from datetime import datetime
 import logging
+import os
 from sqlalchemy import text
 
 from app.db import engine
@@ -18,7 +19,7 @@ async def root():
 
 @router.get("/health")
 async def health_check():
-    return {"status": "healthy", "timestamp": datetime.now()}
+    return {"status": "healthy", "timestamp": datetime.now(), "commit": os.getenv("RENDER_GIT_COMMIT", "")}
 
 # /health says the process is up (Render's health check). /ready says it can serve: a database outage should not restart it.
 @router.get("/ready")

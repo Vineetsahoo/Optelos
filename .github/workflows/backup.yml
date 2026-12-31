@@ -1,9 +1,7 @@
-# Nightly encrypted database dump, restored into a throwaway Postgres to prove it can be. See docs/runbook.md.
+# Encrypted database dump, restored into a throwaway Postgres to prove it can be. Run by hand: see docs/runbook.md.
 name: Backup
 
 on:
-  schedule:
-    - cron: '30 20 * * *'  # 02:00 in India
   workflow_dispatch:
 
 permissions:
@@ -30,16 +28,11 @@ jobs:
       - name: Check the secrets are set
         id: config
         run: |
-          if [ -z "$DATABASE_URL" ] && [ -z "$BACKUP_PASSPHRASE" ]; then
-            level=warning
-            if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then level=error; fi
-            echo "::$level::No backup was taken. Set the BACKUP_DATABASE_URL and BACKUP_PASSPHRASE secrets (docs/runbook.md)."
-            if [ "$level" = error ]; then exit 1; fi
-          else
-            echo "ready=true" >> "$GITHUB_OUTPUT"
+          if [ -z "$DATABASE_URL" ] || [ -z "$BACKUP_PASSPHRASE" ]; then
+            echo "::error::No backup was taken. Set the BACKUP_DATABASE_URL and BACKUP_PASSPHRASE secrets (docs/runbook.md)."
+            exit 1
           fi
       - name: Install the Postgres client
-        if: steps.config.outputs.ready
         run: |
           if [ ! -x /usr/lib/postgresql/18/bin/pg_dump ]; then
             sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
@@ -48,10 +41,8 @@ jobs:
           echo /usr/lib/postgresql/18/bin >> "$GITHUB_PATH"
       - name: Dump and encrypt
         id: dump
-        if: steps.config.outputs.ready
         run: bash project/backend/scripts/backup.sh dump optelos.dump.gpg
       - name: Restore drill
-        if: steps.config.outputs.ready
         env:
           DATABASE_URL: postgresql://drill:throwaway@localhost:5432/drill
         run: |

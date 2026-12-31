@@ -53,4 +53,4 @@ Every domain table has `org_id` already, filled with `org-demo`. Epic E3 turns t
 
 - Timestamps are stored without a time zone, in the server's local time, as before. Moving to UTC is planned for E8.
 - Handlers are `async` but call the database synchronously; that is fine at demo scale and gets revisited with the performance work.
-- Neon's free plan keeps 6 hours of restore history and Render's free Postgres expires after 30 days; the nightly dump and restore drill are in epic E8.
+- Neon's free plan keeps 6 hours of restore history and Render's free Postgres expires after 30 days; an encrypted dump with a restore drill can be run by hand (docs/runbook.md).

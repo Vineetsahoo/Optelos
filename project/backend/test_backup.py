@@ -61,16 +61,10 @@ def test_a_dump_is_encrypted_and_restores_every_row(tmp_path):
         admin.dispose()
 
 
-def missing_secrets_step(event):
-    """Runs the workflow's own secrets check, with no secrets set, as GitHub would for this kind of run"""
+def test_the_backup_fails_without_both_secrets_so_a_green_run_means_a_backup():
     workflow = yaml.safe_load((Path(__file__).parents[2] / ".github/workflows/backup.yml").read_text())
     script = next(s["run"] for s in workflow["jobs"]["backup"]["steps"] if s.get("id") == "config")
-    env = {"PATH": os.environ["PATH"], "DATABASE_URL": "", "BACKUP_PASSPHRASE": "", "GITHUB_EVENT_NAME": event, "GITHUB_OUTPUT": os.devnull}
-    return subprocess.run(["bash", "-e", "-c", script], env=env, capture_output=True, text=True, timeout=30)
-
-
-def test_a_backup_someone_asks_for_fails_without_the_secrets():
-    """A green run must not be read as a backup. The nightly run only warns, so an unset-up repository is not red every day."""
-    by_hand, nightly = missing_secrets_step("workflow_dispatch"), missing_secrets_step("schedule")
-    assert by_hand.returncode != 0 and "No backup was taken" in by_hand.stdout
-    assert nightly.returncode == 0 and "::warning::No backup was taken" in nightly.stdout
+    for url, passphrase in (("", ""), ("postgresql://x", ""), ("", PASSPHRASE)):
+        env = {"PATH": os.environ["PATH"], "DATABASE_URL": url, "BACKUP_PASSPHRASE": passphrase}
+        r = subprocess.run(["bash", "-e", "-c", script], env=env, capture_output=True, text=True, timeout=30)
+        assert r.returncode == 1 and "No backup was taken" in r.stdout

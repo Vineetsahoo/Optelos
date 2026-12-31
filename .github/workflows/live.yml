@@ -1,0 +1,40 @@
+# After a merge: wait for the deployment, then check the live site and API. See docs/runbook.md.
+name: Live site
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  statuses: read
+
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+      - name: Wait for Vercel to finish deploying this commit
+        if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for i in $(seq 40); do
+            state=$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/status" --jq '[.statuses[]|select(.context=="Vercel")][0].state // "none"')
+            case $state in
+              success) exit 0 ;;
+              failure|error) echo "::error::The Vercel deployment failed"; exit 1 ;;
+            esac
+            sleep 15
+          done
+          echo "::error::No finished Vercel deployment after 10 minutes"; exit 1
+      - name: Check the live site
+        run: |
+          # Render redeploys only when the backend changed, so only then is a new API version expected
+          commit=
+          if [ "$GITHUB_EVENT_NAME" = push ] && ! git diff --quiet HEAD^ HEAD -- project/backend; then commit=$GITHUB_SHA; fi
+          bash project/backend/scripts/smoke.sh https://optelos.vercel.app "$commit"
